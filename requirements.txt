@@ -1,0 +1,8 @@
+fastapi
+uvicorn[standard]
+httpx
+pydantic>=2
+python-dotenv
+beautifulsoup4
+pyyaml
+pytest
