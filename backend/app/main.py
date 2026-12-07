@@ -6,8 +6,10 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from .agent.llm import LiteLLMClient
+from .api.trips import router as trips_router
 from .config import load_settings
 from .deps import Deps
+from .events import EventBus
 from .store import TripStore
 from .tools import Cache, Toolbox
 
@@ -26,6 +28,8 @@ def create_app(deps: Deps | None = None) -> FastAPI:
     if deps is None:
         deps = build_deps()
     app = FastAPI(title="Travel planner")
+    if deps.events is None:
+        deps.events = EventBus()
     app.state.deps = deps
     app.add_middleware(
         CORSMiddleware,
@@ -37,6 +41,8 @@ def create_app(deps: Deps | None = None) -> FastAPI:
     @app.get("/api/health")
     def health() -> dict:
         return {"ok": True}
+
+    app.include_router(trips_router)
 
     return app
 

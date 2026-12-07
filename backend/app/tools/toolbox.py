@@ -206,7 +206,7 @@ class Toolbox:
             for tag in soup(list(DROP_TAGS)):
                 tag.decompose()
             text = soup.get_text(" ")
-        out = {"url": url, "final_url": current, "status": code, "title": title, "text": _clean(text)[:max_chars]}
+        out = {"url": url, "final_url": str(resp.url), "status": code, "title": title, "text": _clean(text)[:max_chars]}
         return out, True
 
     # ------------------------------------------------------------- geocode
