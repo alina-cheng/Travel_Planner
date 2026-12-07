@@ -7,6 +7,7 @@ from fastapi.middleware.cors import CORSMiddleware
 
 from .agent.llm import LiteLLMClient
 from .api.trips import router as trips_router
+from .api.workspace import router as workspace_router
 from .config import load_settings
 from .deps import Deps
 from .events import EventBus
@@ -43,6 +44,7 @@ def create_app(deps: Deps | None = None) -> FastAPI:
         return {"ok": True}
 
     app.include_router(trips_router)
+    app.include_router(workspace_router)
 
     return app
 

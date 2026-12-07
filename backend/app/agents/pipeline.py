@@ -7,6 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 from ..agent.hooks import SourceLedger
 from ..models import Option, Trip
+from ..scoring import score_options
 from .planner import ResearchTask, plan_tasks
 from .researcher import research
 from .validator import validate
@@ -50,7 +51,7 @@ def run_research(trip: Trip, deps, categories: list[str] | None = None) -> Trip:
 
         researched = {(t.city, t.category) for t, _r in succeeded}
         kept = [o for o in trip.options if (o.city, o.category) not in researched]
-        trip.options = kept + validated
+        trip.options = score_options(kept + validated, brief)
         existing = {o.id for o in trip.options}
         trip.saved = [s for s in trip.saved if s in existing]
         deps.store.save(trip)
