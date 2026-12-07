@@ -9,6 +9,7 @@ from .agent.llm import LiteLLMClient
 from .config import load_settings
 from .deps import Deps
 from .store import TripStore
+from .tools import Cache, Toolbox
 
 
 def build_deps() -> Deps:
@@ -16,6 +17,7 @@ def build_deps() -> Deps:
     return Deps(
         store=TripStore(settings.trips_dir),
         llm=LiteLLMClient(settings.litellm_base_url, settings.litellm_api_key, settings.model),
+        toolbox=Toolbox(settings.tavily_api_key, cache=Cache(settings.cache_dir / "tools")),
         settings=settings,
     )
 
