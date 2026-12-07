@@ -150,29 +150,44 @@ The baseline gets `public_prompt` plus the whole `persona` in one shot, so it is
    - Block writes to `.env*`, `tests/acceptance/**` and `harness/**` while a build is running.
    - Block `git commit`, `push`, `reset` and `checkout` for every agent. **No agent or harness code ever commits; only the user does.**
    - Log every call to `trace.jsonl`.
-5. **Stage-and-wait gate:**
-   - After the reviewer returns `APPROVE`, the harness stages the milestone (`git add -A`).
-   - It records the reviewer's verdict and the SHA-256 of `git diff --staged` in `build/approvals/M<n>.json`.
-   - It prints a suggested commit command, sets the milestone's state to `awaiting_commit`, and stops.
-   - On the next `/build`, it continues only if the user has committed: nothing is staged and HEAD has moved. If the staged diff changed after approval, it warns and asks whether to re-review.
-6. **`/build` command:** runs the state machine below. State lives in `build/state.json` (milestone, round, builder model, last issues, status), so the build can be resumed with `/build` after a crash, Ctrl+C or a commit pause. `/build status` and `/build only M3` are also available.
+5. **Stage-and-wait gate (with parallel lanes):**
+   - Milestones run in two **lanes** that own disjoint paths:
+     - **Backend lane:** M2 → M3 → M4 → M6 → M7. It owns `backend/`, `eval/` (except `eval/scenarios/`), `tests/` (except `tests/acceptance/`), `requirements.txt`, `README.md`.
+     - **Frontend lane:** M5. It owns `frontend/`.
+     - M1 runs alone first, and M7 waits for both lanes.
+   - A hook refuses any write outside the builder's lane paths. This keeps the two lanes' changes cleanly separated.
+   - The reviewer sees only its milestone's changes: `git diff HEAD -- <milestone paths>`, with new files included via `git add -N`.
+   - After the reviewer returns `APPROVE`, the harness stages only that milestone's paths (`git add -A -- <paths>`). It records the verdict and the SHA-256 of the staged diff for those paths in `build/approvals/M<n>.json`.
+   - **Commit message:** the harness writes `build/COMMIT_MSG.txt`, with one section per approved milestone waiting to be committed:
+     - title
+     - what was built, from the reviewer's summary
+     - files changed (`git diff --staged --stat -- <paths>`)
+     - the builder model and number of rounds
+     - the reviewer's verdict
+
+     It then prints `git commit -F build/COMMIT_MSG.txt`. If both lanes finish before you commit, one commit describes both milestones.
+   - The lane waits (`awaiting_commit`); the other lane keeps working.
+   - A lane's next milestone starts only once you have committed the previous one (its paths are no longer staged and HEAD has moved). If the staged diff changed after approval, the harness warns and asks whether to re-review.
+   - Use plain `git commit -F ...`, not `git commit -a`: `-a` would also sweep in the other lane's unfinished work.
+6. **`/build` command:** runs the state machine below. State lives in `build/state.json` (per milestone: status, round, builder model, last issues), so the build can be resumed with `/build` after a crash, Ctrl+C or a commit pause. `/build status` and `/build only M3` are also available.
 
 ### 6.2 Per-milestone loop (automatic)
 ```
-before starting: if a milestone is awaiting_commit -> continue only if the user committed it (staged diff empty, HEAD moved)
-for milestone in build/MILESTONES.md (skip if state = done):
+before starting: for each lane, if its milestone is awaiting_commit -> that lane continues only once the user has committed it
+run M1 alone; then the backend and frontend lanes run at the same time; M7 waits for both
+for each lane, for milestone in the lane (skip if state = done):
     round = 0; model = milestone.builder   # sonnet for M3, M5; haiku otherwise
     loop:
         round += 1
         builder[model] (fresh context) <- milestone spec + plan.md §4 contracts + file map + last reviewer issues
             implements -> runs the milestone's test command -> replies with a summary
-        harness: git add -A; diff = git diff --staged; tests = run test command
+        harness: git add -N -- <paths>; diff = git diff HEAD -- <paths>; tests = run test command
         if tests red: failed round, skip review (no reviewer time spent on broken code)
         else reviewer (FRESH context, different model, never sees builder reasoning)
             <- milestone spec + acceptance criteria + diff + test output (+ may read files / rerun tests)
             -> JSON {verdict: APPROVE|REQUEST_CHANGES|ESCALATE, issues:[{severity, file, problem, fix}]}
-        APPROVE -> stage; save approval (verdict + diff hash); print suggested `git commit -m "M<n>: <title>"`;
-                   state = awaiting_commit; STOP and wait for the user to commit, then run /build again
+        APPROVE -> git add -A -- <paths>; save approval (verdict + diff hash); add a section to build/COMMIT_MSG.txt;
+                   print `git commit -F build/COMMIT_MSG.txt`; lane state = awaiting_commit (the other lane keeps going)
         ESCALATE -> pause and ask the user
         failed round (red tests or REQUEST_CHANGES):
             round 2 failed and model is haiku -> model = sonnet-5-5 automatically (keeps the code, gets all issues so far)
@@ -180,7 +195,7 @@ for milestone in build/MILESTONES.md (skip if state = done):
 ```
 - A "failed round" is red acceptance tests or a `REQUEST_CHANGES` verdict. Every milestone gets at most 4 rounds before you are asked: 2 on haiku then 2 on sonnet for haiku-start milestones, or 4 on sonnet for M3 and M5.
 - Reviews only happen on green tests, and the reviewer gets only that milestone's diff, so the 7 reviews stay small.
-- Because each milestone waits for your commit, every reviewer diff contains exactly one milestone. Each commit-and-`/build` also counts as one of your recorded turns.
+- Each reviewer diff is limited to its own milestone's paths, so parallel work never leaks into another milestone's review. Each commit-and-`/build` also counts as one of your recorded turns.
 - **What keeps the reviewer impartial:**
   - It is a different model family with a fresh context every time.
   - It sees only the spec, the diff and real test output, never the builder's claims.
@@ -204,7 +219,7 @@ for milestone in build/MILESTONES.md (skip if state = done):
 ### 6.4 Efficiency rules
 - Tests run offline by default, using a `FakeLLM` and recorded HTTP fixtures. Live tests are marked `@pytest.mark.live` and run only in M7.
 - The builder's context stays small: milestone spec, contracts, and only the files listed for that milestone.
-- Milestones run one at a time, so each staged diff belongs to exactly one milestone. Running M5 in parallel was dropped because it would mix two milestones into one staged diff and one commit.
+- The frontend lane (M5) depends only on the M1 contracts and a mock API, so it runs in parallel with the backend lane (M2–M4, M6). The lanes own disjoint paths, enforced by a hook, and each milestone's commit message says exactly what it changed.
 - Milestones are grouped by subsystem (7 instead of 16), so there are fewer reviews. Each milestone's spec lists sub-steps, and the builder runs the tests after each sub-step rather than only at the end.
 
 ## 7. Milestones (`build/MILESTONES.md`)
@@ -218,7 +233,7 @@ for milestone in build/MILESTONES.md (skip if state = done):
 | M6 | haiku | **Eval:** scenario YAMLs, persona simulator, agent + baseline runners, judge, hand-check and blind-rating sheets, summary | `eval/` | dry run on `FakeLLM` writes `results.csv` and `summary.md` |
 | M7 | haiku | **Ship:** README, live end-to-end smoke test (S3), Playwright UI smoke test | `README.md`, `tests/e2e/` | reviewer follows the README from a clean clone; live S3 run completes |
 
-Dependencies: M1 → M2 → M3 → M4 → M6 → M7. M5 needs only M1, so it can run in parallel with M2–M4.
+Dependencies: M1 first. Then the backend lane (M2 → M3 → M4 → M6) and the frontend lane (M5) run in parallel. M7 runs after both lanes finish.
 
 ## 8. User to-dos
 - Get a Tavily API key and add `TAVILY_API_KEY` to `.env`.

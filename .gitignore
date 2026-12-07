@@ -29,5 +29,6 @@ harness/trace.jsonl
 harness/PLAN.md
 build/state.json
 build/logs/
+build/COMMIT_MSG.txt
 
 .DS_Store

@@ -82,7 +82,9 @@ Harness additions for this project (see [harness/harness.py](harness/harness.py)
 - **Hooks:** agents cannot write protected paths (acceptance tests, `harness/`, `build/`,
   `eval/scenarios/`, keys); every file change is logged to `harness/trace.jsonl`.
 - **No agent commits:** `git commit`, `push`, `reset` and `checkout` are refused for every agent.
-  `/build` stages each reviewer-approved milestone and waits for you to commit it.
+  `/build` stages each reviewer-approved milestone, writes `build/COMMIT_MSG.txt` describing
+  what each staged milestone changed, and waits for you to run `git commit -F build/COMMIT_MSG.txt`.
+  Backend and frontend milestones run in parallel lanes that own separate folders.
 - **Context compaction:** old tool results are shortened in long build turns.
 
 ## Running the app
