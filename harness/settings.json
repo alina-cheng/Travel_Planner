@@ -1,0 +1,64 @@
+{
+  "model": {
+    "default": "external/sonnet-5-5",
+    "timeout_seconds": 180,
+    "max_tool_rounds": 40,
+    "max_context_chars": 400000
+  },
+  "router": {
+    "enabled": false
+  },
+  "tools": {
+    "execute_timeout_seconds": 60,
+    "max_output_chars": 20000
+  },
+  "spawn": {
+    "max_helpers": 4,
+    "max_minutes": 30
+  },
+  "build": {
+    "milestones": "build/MILESTONES.md",
+    "state": "build/state.json",
+    "logs": "build/logs",
+    "models": {
+      "haiku": "external/haiku-5-5",
+      "sonnet": "external/sonnet-5-5"
+    },
+    "reviewer_model": "external/gpt-6.1-sol",
+    "switch_to_sonnet_after_failed_rounds": 2,
+    "max_rounds": 4,
+    "builder_minutes": 45,
+    "reviewer_minutes": 20,
+    "builder_max_tool_rounds": 200,
+    "reviewer_max_tool_rounds": 60,
+    "max_model_calls_per_milestone": 300,
+    "command_timeout_seconds": 900,
+    "review_diff_chars": 120000,
+    "protected": [
+      ".env",
+      ".env.*",
+      ".git/**",
+      "harness/**",
+      "build/**",
+      "tests/acceptance/**",
+      "frontend/src/__acceptance__/**",
+      "eval/scenarios/**"
+    ],
+    "pip_allow": [
+      "fastapi", "uvicorn", "uvicorn[standard]", "httpx", "pydantic", "python-dotenv",
+      "beautifulsoup4", "lxml", "pyyaml", "pytest", "pytest-asyncio", "sse-starlette", "ruff"
+    ],
+    "npm_allow": [
+      "react", "react-dom", "vite", "@vitejs/plugin-react", "typescript",
+      "@types/react", "@types/react-dom", "@types/leaflet", "@types/node",
+      "leaflet", "react-leaflet",
+      "@fullcalendar/core", "@fullcalendar/react", "@fullcalendar/daygrid",
+      "@fullcalendar/timegrid", "@fullcalendar/interaction",
+      "vitest", "jsdom", "@testing-library/react", "@testing-library/jest-dom",
+      "@testing-library/user-event", "@testing-library/dom", "@playwright/test"
+    ]
+  },
+  "permissions": {
+    "deny": []
+  }
+}

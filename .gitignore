@@ -1,0 +1,33 @@
+# secrets
+.env
+.env.*
+!.env.example
+
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+.ruff_cache/
+
+# node
+node_modules/
+frontend/dist/
+playwright-report/
+test-results/
+
+# app data and caches
+trips/
+.cache/
+
+# eval run outputs (results.csv / summary.md are copied to eval/results/ on purpose)
+eval/out/
+
+# harness run files
+harness/.venv-harness/
+harness/trace.jsonl
+harness/PLAN.md
+build/state.json
+build/logs/
+
+.DS_Store
