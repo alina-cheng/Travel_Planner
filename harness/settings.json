@@ -3,7 +3,8 @@
     "default": "external/sonnet-5-5",
     "timeout_seconds": 180,
     "max_tool_rounds": 40,
-    "max_context_chars": 400000
+    "max_context_chars": 400000,
+    "max_output_tokens": 16000
   },
   "router": {
     "enabled": false

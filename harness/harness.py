@@ -374,6 +374,7 @@ def chat_request(
                 or setting("model", "default", DEFAULT_MODEL),
                 "messages": context,
                 "tools": tools,
+                "max_tokens": setting("model", "max_output_tokens", 16000),
             }
         ).encode(),
         headers={
@@ -396,7 +397,9 @@ def call_model(context: list[dict], tools: list[dict], model: str | None = None)
         trace_model_call(context, started, error=error)
         raise
     trace_model_call(context, started, body, headers)
-    return body["choices"][0]["message"]
+    message = body["choices"][0]["message"]
+    message["_finish_reason"] = body["choices"][0].get("finish_reason")
+    return message
 
 
 # ------------------------------------------------------------------- router
@@ -515,7 +518,8 @@ def checked(path: str) -> Path:
     """Return the resolved path. Refuse one outside this folder, or a key file."""
     target = (Path.cwd() / path).resolve()
     outside = Path.cwd().resolve() not in (target, *target.parents)
-    if outside or target.name == ".env" or target.name.startswith(".env."):
+    key_file = target.name == ".env" or (target.name.startswith(".env.") and target.name != ".env.example")
+    if outside or key_file:
         raise ValueError(f"{path!r} is outside this folder or is a key file")
     return target
 
@@ -1670,7 +1674,21 @@ async def answer(
             hint = f"\n[harness] {error.hint}" if error.hint else ""
             return say(f"[harness] {error}{hint}")
 
+        finish = reply.pop("_finish_reason", None)
         context.append(reply)
+        if finish == "length" and not reply.get("tool_calls"):
+            # Cut off mid-reply (often mid write_file): an empty or partial reply is not an answer.
+            append_trace("cut_off", chars=len(reply.get("content") or ""))
+            print("[harness] the reply was cut off at the output limit; asking for smaller steps")
+            context.append({
+                "role": "user",
+                "content": (
+                    "Your last reply was cut off at the output token limit, so nothing in it ran. "
+                    "Continue the task with smaller steps: write one file per tool call, and split a "
+                    "large file into a first write_file plus edit_file additions."
+                ),
+            })
+            continue
         if not reply.get("tool_calls"):
             fallback = setting(
                 "router", "fallback_model", DEFAULT_ROUTER_FALLBACK_MODEL

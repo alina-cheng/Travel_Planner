@@ -294,8 +294,7 @@ class Builder:
         subject = "; ".join(f"{m.id}: {m.title}" for m in waiting)
         sections = []
         for m in waiting:
-            entry = self.state[m.id]
-            approval = entry["approval"]
+            approval = self.state[m.id]["approval"]
             sections.append(
                 "\n".join(
                     [
@@ -304,11 +303,8 @@ class Builder:
                         approval.get("summary", "").strip() or "(no summary)",
                         "",
                         "Files changed:",
-                        approval.get("stat", "").strip() or "(none)",
-                        "",
-                        *(["Reviewer notes (minor, not blocking):", *[f"- {n}" for n in approval["notes"]], ""] if approval.get("notes") else []),
-                        f"Built by: {approval.get('builder_model')} in {entry['round']} round(s)",
-                        f"Reviewed-by: {approval.get('reviewer_model')} (APPROVE)",
+                        approval.get("stat", "").rstrip() or "(none)",
+                        *(["", "Reviewer notes (minor, not blocking):", *[f"- {n}" for n in approval["notes"]]] if approval.get("notes") else []),
                     ]
                 )
             )
@@ -481,6 +477,7 @@ class Builder:
                 "stat": self.git.staged_stat(m.paths),
                 "summary": verdict["summary"],
                 "builder_model": model,
+                "rounds": entry["round"],
                 "reviewer_model": reviewer_model,
                 "notes": [f"{i.get('file', '')}: {i.get('problem', '')}".strip(": ") for i in verdict.get("issues") or []],
                 "time": time.strftime("%Y-%m-%dT%H:%M:%S"),
@@ -494,7 +491,6 @@ class Builder:
                 json.dumps({"milestone": m.id, "verdict": verdict, **entry["approval"]}, indent=2),
                 encoding="utf-8",
             )
-            self.git.run("add", "-f", "--", f"build/approvals/{m.id}.json")  # the review record goes in the same commit
             self.write_commit_message()
         self.say(
             f"[build] {m.id} APPROVED and staged. Commit it when ready:\n"

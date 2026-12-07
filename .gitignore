@@ -30,5 +30,6 @@ harness/PLAN.md
 build/state.json
 build/logs/
 build/COMMIT_MSG.txt
+build/approvals/
 
 .DS_Store

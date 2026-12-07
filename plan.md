@@ -161,7 +161,7 @@ The baseline gets `public_prompt` plus the whole `persona` in one shot, so it is
      - M1 runs alone first, and M7 waits for both lanes.
    - A hook refuses any write outside the builder's lane paths. This keeps the two lanes' changes cleanly separated.
    - The reviewer sees only its milestone's changes: `git diff HEAD -- <milestone paths>`, with new files included via `git add -N`.
-   - After the reviewer returns `APPROVE`, the harness stages only that milestone's paths (`git add -A -- <paths>`). It records the verdict and the SHA-256 of the staged diff for those paths in `build/approvals/M<n>.json`.
+   - After the reviewer returns `APPROVE`, the harness stages only that milestone's paths (`git add -A -- <paths>`). It records the verdict and the SHA-256 of the staged diff for those paths in `build/approvals/M<n>.json` (kept local, not committed).
    - **Commit message:** the harness writes `build/COMMIT_MSG.txt`, with one section per approved milestone waiting to be committed:
      - title
      - what was built, from the reviewer's summary

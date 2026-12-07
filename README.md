@@ -103,8 +103,8 @@ Each milestone ([build/milestones.json](build/milestones.json), specs in [build/
 3. A **reviewer** checks the work: gpt-6.1-sol, a different model family, in a fresh context, read-only.
    It sees only the spec, the diff and the real test output. Every issue it raises must quote evidence,
    and the builder may dispute an issue it can show is wrong.
-4. On APPROVE, the milestone's files and its review record (`build/approvals/M<n>.json`) are staged,
-   and `build/COMMIT_MSG.txt` describes the change. **You** commit with `git commit -F build/COMMIT_MSG.txt`.
+4. On APPROVE, only the milestone's files are staged and `build/COMMIT_MSG.txt` describes the change
+   (the full review record stays local in `build/approvals/M<n>.json`). **You** commit with `git commit -F build/COMMIT_MSG.txt`.
 5. After 2 failed rounds a haiku builder switches to sonnet-5-5. After 4 failed rounds, or an
    escalation, the build stops and asks you.
 

@@ -138,11 +138,13 @@ def test_approved_milestone_is_staged_and_waits_for_the_user(repo):
     assert st["M1"]["status"] == "awaiting_commit"
     assert st["M2"]["status"] == "pending" and st["M5"]["status"] == "pending"  # M1 is not committed yet
     staged = git(repo, "diff", "--cached", "--name-only").split()
-    assert "backend/M1-r1-builder.txt" in staged and "build/approvals/M1.json" in staged
+    assert "backend/M1-r1-builder.txt" in staged and "build/approvals/M1.json" not in staged  # the review record stays local
     assert "stray.txt" not in staged  # outside the milestone's paths
     message = (repo / "build" / "COMMIT_MSG.txt").read_text()
     assert message.startswith("M1: Core") and "Looks right." in message and "backend/M1-r1-builder.txt" in message
-    assert "Reviewed-by: R (APPROVE)" in message
+    assert "Reviewed-by" not in message and "Built by" not in message  # kept locally in build/approvals/M1.json
+    approval = json.loads((repo / "build" / "approvals" / "M1.json").read_text())
+    assert approval["builder_model"] == "H" and approval["reviewer_model"] == "R" and approval["verdict"]["verdict"] == "APPROVE"
     assert git(repo, "rev-list", "--count", "HEAD").strip() == "1"  # nothing was committed
     reviewer_task = [c for c in fake.calls if c[0] == "reviewer"][0][3]
     assert "stray.txt" in reviewer_task and "spec for M1" in reviewer_task
@@ -173,7 +175,7 @@ def test_changes_requested_twice_switches_haiku_to_sonnet(repo):
     assert "no X" in builders[1][3] and "This is a retry" in builders[1][3]
     st = state(repo)["M1"]
     assert st["status"] == "awaiting_commit" and st["round"] == 3
-    assert "in 3 round(s)" in (repo / "build" / "COMMIT_MSG.txt").read_text()
+    assert json.loads((repo / "build" / "approvals" / "M1.json").read_text())["builder_model"] == "S"
 
 
 def test_red_tests_skip_the_review_and_count_as_a_failed_round(repo):
@@ -355,3 +357,24 @@ def test_builder_disputes_reach_the_next_reviewer(repo):
     run(build.command("only M1", fake.deps()))
     second_review = [c[3] for c in fake.calls if c[0] == "reviewer"][1]
     assert "X is defined in a.py line 3" in second_review and "previous round" in second_review
+
+
+def test_a_cut_off_reply_is_retried_not_taken_as_the_answer(harness, monkeypatch):
+    replies = iter([
+        {"role": "assistant", "content": "", "_finish_reason": "length"},
+        {"role": "assistant", "content": "finished", "_finish_reason": "stop"},
+    ])
+    monkeypatch.setattr(harness, "call_model", lambda context, tools, model=None: next(replies))
+    monkeypatch.setitem(harness.AGENT, "task", None)
+    context = [{"role": "system", "content": "s"}, {"role": "user", "content": "build it"}]
+    assert asyncio.run(harness.answer(context, [], {}, set())) == "finished"
+    assert any("cut off" in (m.get("content") or "") for m in context if m["role"] == "user")
+    assert all("_finish_reason" not in m for m in context)
+
+
+def test_env_example_is_readable_but_env_is_not(harness):
+    Path(".env.example").write_text("KEY=\n")
+    Path(".env").write_text("KEY=secret\n")
+    assert harness.read_file(".env.example") == "KEY=\n"
+    with pytest.raises(ValueError):
+        harness.read_file(".env")
