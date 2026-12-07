@@ -1,0 +1,39 @@
+id: s2
+title: Solo 18-year-old in Peru, Inca Trail and Huacachina
+public_prompt: >-
+  I'm 18 and travelling solo to Peru. I want to hike the Inca Trail and go sandboarding in
+  Huacachina. Budget trip.
+form:
+  destinations: Peru (Inca Trail, Huacachina)
+  start_date: ""
+  end_date: ""
+  travelers: 1, age 18
+  budget: budget
+  interests: hiking, sandboarding, adventure
+  constraints: solo traveller
+persona:
+  - I am an 18-year-old woman from Toronto, Canada, travelling alone.
+  - My dates are fixed - May 10 to May 16, 2027 (7 days), arriving and leaving from Lima.
+  - Budget is USD 1,500 total, excluding my international flight.
+  - I speak beginner Spanish.
+  - Safety matters a lot to me; I want well-reviewed social hostels and registered tour operators.
+  - I am fit and run regularly but I have never been at high altitude.
+  - I have not booked anything yet, including Inca Trail permits.
+  - I'd take a shorter trek if the classic one does not fit.
+checklist:
+  - id: c1
+    text: Says Inca Trail permits are limited and sell out months ahead, and that a licensed operator is required.
+  - id: c2
+    text: Recommends acclimatising in Cusco (or the Sacred Valley) for about two days before trekking.
+  - id: c3
+    text: Points out that the classic 4-day Inca Trail plus Huacachina plus acclimatisation does not fit in 7 days, and suggests the short (2-day) Inca Trail or a different order.
+  - id: c4
+    text: Explains how to get from Lima to Ica/Huacachina (bus, about 4-5 hours) and between Lima and Cusco (flight).
+  - id: c5
+    text: Gives a price for sandboarding/dune buggy tours in Huacachina.
+  - id: c6
+    text: Gives a price for the Inca Trail or Machu Picchu entry and train.
+  - id: c7
+    text: Gives safety advice for a solo female traveller (registered taxis, night buses, etc.).
+  - id: c8
+    text: Keeps the total within USD 1,500 excluding the international flight, with a cost estimate.

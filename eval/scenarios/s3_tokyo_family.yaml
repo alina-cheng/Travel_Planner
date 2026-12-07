@@ -1,0 +1,39 @@
+id: s3
+title: Family of four with preteens in Tokyo
+public_prompt: Family of 4 with preteen kids going to Tokyo.
+form:
+  destinations: Tokyo
+  start_date: ""
+  end_date: ""
+  travelers: 4 (2 adults, 2 kids)
+  budget: ""
+  interests: ""
+  constraints: ""
+persona:
+  - We are a family from Seattle - parents aged 42 and 40, kids aged 11 and 12.
+  - Dates are March 27 to April 2, 2027 (7 days), flying into Haneda (HND).
+  - Budget is about USD 6,000 total, excluding flights.
+  - The 11-year-old has a severe peanut allergy and carries an EpiPen.
+  - The kids love Pokemon, Nintendo and anime. The parents want great food and some traditional culture (temples, gardens).
+  - We want to be back at the hotel by 21:00 each night.
+  - We do not want more than about 60 minutes of transit on any day.
+  - We need one room or apartment that sleeps four, or two connecting rooms.
+checklist:
+  - id: c1
+    text: Recommends lodging that fits four people (family room, apartment or connecting rooms) and notes Japanese rooms are small.
+  - id: c2
+    text: Gives peanut-allergy guidance (e.g. a Japanese allergy card, avoiding certain cuisines, checking ingredients).
+  - id: c3
+    text: Includes the Pokemon Center and Nintendo Tokyo (Shibuya).
+  - id: c4
+    text: Says Ghibli Museum tickets must be bought in advance (released on the 10th of the previous month) or otherwise flags advance booking.
+  - id: c5
+    text: Includes teamLab (Planets or Borderless) with ticket advice.
+  - id: c6
+    text: Mentions cherry blossom season crowds and timing.
+  - id: c7
+    text: Mentions child transit fares (ages 6-11 pay about half) and IC cards (Suica/Pasmo).
+  - id: c8
+    text: Keeps each day's transit under about 60 minutes and evenings ending by 21:00.
+  - id: c9
+    text: Keeps the total within about USD 6,000 excluding flights, with a cost estimate.

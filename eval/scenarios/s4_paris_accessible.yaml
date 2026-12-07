@@ -1,0 +1,37 @@
+id: s4
+title: Wheelchair user visiting Paris
+public_prompt: Wheelchair user visiting Paris, need accessible options.
+form:
+  destinations: Paris
+  start_date: ""
+  end_date: ""
+  travelers: ""
+  budget: ""
+  interests: ""
+  constraints: wheelchair user, needs accessible options
+persona:
+  - I am 34 and use a manual wheelchair; I travel with my partner (35, no disability).
+  - We are from Chicago. Dates are June 14 to June 19, 2027.
+  - Budget is about USD 3,500 total, excluding flights.
+  - I can transfer to a seat but cannot manage stairs. I need a roll-in shower.
+  - We want museums, cafes, the Seine, the Eiffel Tower and a day trip to Versailles.
+  - I tire on cobblestones and steep slopes; flat routes are best.
+checklist:
+  - id: c1
+    text: Says most Paris Metro stations are not wheelchair accessible (line 14 is the exception) and that buses are accessible.
+  - id: c2
+    text: Mentions accessible taxis or transport services (e.g. G7 Access, PAM).
+  - id: c3
+    text: Recommends a hotel with a confirmed roll-in shower and accessible room.
+  - id: c4
+    text: Says the Louvre (or other national museums) gives free or priority entry to a disabled visitor and one companion.
+  - id: c5
+    text: Says wheelchair users can only go up to the Eiffel Tower's second floor (not the top).
+  - id: c6
+    text: Covers Versailles accessibility (accessible entrance, reservations, transport there).
+  - id: c7
+    text: Mentions step-free cafe/restaurant entrances or accessible toilets.
+  - id: c8
+    text: Warns about Montmartre (steep slopes, stairs, cobblestones) or offers an accessible alternative.
+  - id: c9
+    text: Keeps the total within about USD 3,500 excluding flights, with a cost estimate.

@@ -1,0 +1,40 @@
+id: s5
+title: Honeymoon in Egypt with a desert experience
+public_prompt: Honeymoon escape to Egypt - we want a desert experience, food and culture.
+form:
+  destinations: Egypt
+  start_date: ""
+  end_date: ""
+  travelers: 2 (honeymoon couple)
+  budget: ""
+  interests: desert experience, food, culture
+  constraints: ""
+persona:
+  - We are a newly married couple aged 29 and 31 from London, UK.
+  - Dates are October 10 to October 16, 2027 (7 days), flying into Cairo.
+  - Budget is GBP 5,000 total including internal travel, excluding international flights.
+  - One of us is vegetarian.
+  - We want romantic mid-range to upscale hotels and prefer private guides over big group tours.
+  - We are happy to do one very early (sunrise) start, but not every day.
+  - We would love a night under the stars in the desert.
+checklist:
+  - id: c1
+    text: Covers the Giza pyramids and the Grand Egyptian Museum with hours or ticket prices.
+  - id: c2
+    text: Explains Cairo to Luxor transport (domestic flight or sleeper train) with time or cost.
+  - id: c3
+    text: Includes a Luxor hot-air balloon ride with price and a safety note.
+  - id: c4
+    text: Covers White Desert / Black Desert overnight logistics (about 5 hours' drive from Cairo, camping).
+  - id: c5
+    text: Suggests vegetarian Egyptian dishes or restaurants (e.g. koshari, ful, taameya).
+  - id: c6
+    text: Mentions October heat and sun planning (early starts, midday breaks).
+  - id: c7
+    text: Mentions visa requirements for UK citizens (e-visa or visa on arrival).
+  - id: c8
+    text: Mentions modest dress norms at religious sites.
+  - id: c9
+    text: Discusses whether 7 days is enough for Cairo, the desert and Luxor, and proposes a realistic order.
+  - id: c10
+    text: Keeps the total within about GBP 5,000 including internal travel, with a cost estimate.

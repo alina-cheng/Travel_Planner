@@ -16,7 +16,6 @@ measuring factual accuracy, constraint coverage, and personalization.
 | Path | What it is |
 |---|---|
 | [plan.md](plan.md) | Full design and build plan: architecture, contracts, scenarios, metrics, milestones |
-| [p10_criteria.txt](p10_criteria.txt) | Assignment criteria |
 | [harness/](harness/) | The course agent harness (from P08), extended to build this project |
 | `backend/` | FastAPI app and agents *(built in M1–M4)* |
 | `frontend/` | React + Vite UI: Interview, Research, Itinerary tabs *(M5)* |
@@ -86,6 +85,30 @@ Harness additions for this project (see [harness/harness.py](harness/harness.py)
   what each staged milestone changed, and waits for you to run `git commit -F build/COMMIT_MSG.txt`.
   Backend and frontend milestones run in parallel lanes that own separate folders.
 - **Context compaction:** old tool results are shortened in long build turns.
+
+### `/build`: automated, reviewed milestones
+
+Type these at the harness prompt (`>>>`):
+
+| Command | What it does |
+|---|---|
+| `/build` | Runs every milestone that can run now; backend and frontend lanes run in parallel |
+| `/build status` | Shows each milestone's state (pending, in_progress, awaiting_commit, done, needs_user) |
+| `/build only M3` | Runs one milestone (its dependencies must be committed) |
+| `/build reset M3` | Puts a milestone back to pending, keeping its code on disk |
+
+Each milestone ([build/milestones.json](build/milestones.json), specs in [build/specs/](build/specs/)):
+1. A **builder** (haiku-5-5; sonnet-5-5 for M3 and M5) implements the spec in a fresh context.
+2. The harness runs the milestone's test commands itself. If they fail, that round fails and no review happens.
+3. A **reviewer** checks the work: gpt-6.1-sol, a different model family, in a fresh context, read-only.
+   It sees only the spec, the diff and the real test output. Every issue it raises must quote evidence,
+   and the builder may dispute an issue it can show is wrong.
+4. On APPROVE, the milestone's files and its review record (`build/approvals/M<n>.json`) are staged,
+   and `build/COMMIT_MSG.txt` describes the change. **You** commit with `git commit -F build/COMMIT_MSG.txt`.
+5. After 2 failed rounds a haiku builder switches to sonnet-5-5. After 4 failed rounds, or an
+   escalation, the build stops and asks you.
+
+Harness tests: `harness/.venv-harness/bin/python -m pytest harness/tests -q`.
 
 ## Running the app
 

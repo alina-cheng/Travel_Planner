@@ -28,11 +28,15 @@
 6. **Deterministic schedule checker** (no LLM) runs on every edit. It flags overlaps, visits outside opening hours, travel time longer than the gap, and overloaded days.
 
 ## 4. Contracts (written first, frozen; changing one is a major decision)
-- `Field = {value, status: confirmed|estimated|unverified, source_url?}`
-- `Option = {id, city, category, name, description, price: Field, hours: Field, age_restriction: Field, accessibility: Field, address: Field, lat, lng, est_duration_min, transport_notes, sources[], fit_score, fit_breakdown{}, gaps[]}`
-- `TripBrief = {travelers[{age, notes}], origin, stops[{city, country, nights}], start_date, end_date, budget{amount, currency, scope}, interests[], constraints[], priorities{budget, interests, accessibility, proximity: 0-1}, conflicts[{issue, severity, suggestion}], open_questions[]}`
-- `ItineraryItem = {id, option_id, start, end, day, travel_from_prev_min}`. `CheckIssue = {item_id, kind: overlap|closed|travel|overload, message}`
-- API: `POST /trips`, `POST /trips/{id}/interview`, `POST /trips/{id}/research?category=`, `GET /trips/{id}/events` (SSE progress), `POST /trips/{id}/workspace`, `POST /trips/{id}/itinerary/draft`, `PUT /trips/{id}/itinerary`, `POST /trips/{id}/itinerary/check`
+The binding versions are `build/specs/M*.md` and the fixed acceptance tests (`tests/acceptance/`,
+`frontend/src/__acceptance__/`, `frontend/e2e/acceptance.spec.ts`). Summary:
+- `Claim = {value, status: confirmed|estimated|unverified, source_url?}`. "confirmed" means a page the agent actually opened says so; the source ledger enforces this in code.
+- `Option = {id, city, category, name, description, tags[], price: Claim, price_usd, price_unit, hours: Claim, open_hours{mon..sun: ["HH:MM-HH:MM"]}, age_restriction: Claim, accessibility: Claim, address: Claim, lat, lng, est_duration_min, transport_notes, sources[], fit_score, fit_breakdown{}, gaps[]}`
+- `TripBrief = {travelers[{age, notes}], origin, stops[{city, country, nights}], start_date, end_date, budget{amount, currency, scope, excludes}, interests[], constraints[], priorities{budget, interests, accessibility, proximity: 0-1}, conflicts[{issue, severity, suggestion}], open_questions[]}`
+- `ItineraryItem = {id, option_id, day, start, end, travel_from_prev_min, locked, note}`. `CheckIssue = {item_id, kind: overlap|closed|travel|overload|outside_trip, message}`
+- `Trip = {id, created_at, title, form, brief, questions[], answers[], options[], saved[option ids], itinerary[], issues[]}`
+- API (all under `/api`): `POST/GET /trips`, `GET /trips/{id}`, `POST /trips/{id}/interview`, `PUT /trips/{id}/brief`, `POST /trips/{id}/research?category=&wait=`, `GET /trips/{id}/events` (SSE progress), `POST /trips/{id}/saved`, `GET /trips/{id}/compare?ids=`, `POST /trips/{id}/itinerary/draft`, `PUT /trips/{id}/itinerary`, `POST /trips/{id}/itinerary/check`
+- Demo mode (`TRAVEL_DEMO=1`): a scripted model and canned pages, so the app and the eval (`--fake`) run with no keys.
 
 ## 5. Evaluation scenarios (`eval/scenarios/*.yaml`, user-editable)
 Each file has: `public_prompt` (what a user would first type, deliberately incomplete), `persona` (hidden facts the simulated traveller answers from), and `checklist` (hidden constraints the judge scores).
@@ -142,9 +146,9 @@ The baseline gets `public_prompt` plus the whole `persona` in one shot, so it is
 1. Copy the p08 harness to `Travel_Planner/harness/` with its own venv. Turn the router off (the reviewer replaces it, and this removes the need for the decider server).
 2. New local tools:
    - `list_files`, `search_code`, and `edit_file` (exact find/replace).
-   - `run_command`, limited to an allowlist: `pip`, `pytest`, `npm`, `npx vite|vitest|playwright`, `python -m`, `git status|diff|log|add`, `ruff`. It runs in the project root with a 600 s timeout.
+   - `run_command`: no shell; allowlisted programs (`python`, `pip`, `pytest`, `npm`, `npx vite|vitest|tsc|playwright`, `node`, `ruff`, `ls`, `mkdir`, `git status|diff|log|show|add|mv|rm|restore`); installs limited to `pip_allow`/`npm_allow` in `harness/settings.json`; runs in the project `.venv` with API keys removed from its environment; 900 s timeout. The reviewer may only run tests, builds and read-only git.
 3. Roles in `ROLES`:
-   - `builder`: the starting model comes from the milestone's `builder:` field in `build/MILESTONES.md` (haiku or sonnet), and `/build` may switch it to sonnet after 2 failed rounds; can read, write and run commands; cannot run `git commit`/`push`/`reset`/`checkout` or touch `tests/acceptance/**`.
+   - `builder`: the starting model comes from the milestone's `builder` field in `build/milestones.json` (haiku or sonnet), and `/build` may switch it to sonnet after 2 failed rounds; can read, write and run commands; cannot run `git commit`/`push`/`reset`/`checkout` or touch `tests/acceptance/**`.
    - `reviewer`: gpt-6.1-sol; read-only plus `run_command` for tests and diffs.
 4. **Hooks** (`pre_tool_use` / `post_tool_use`):
    - Block writes to `.env*`, `tests/acceptance/**` and `harness/**` while a build is running.
@@ -167,7 +171,7 @@ The baseline gets `public_prompt` plus the whole `persona` in one shot, so it is
 
      It then prints `git commit -F build/COMMIT_MSG.txt`. If both lanes finish before you commit, one commit describes both milestones.
    - The lane waits (`awaiting_commit`); the other lane keeps working.
-   - A lane's next milestone starts only once you have committed the previous one (its paths are no longer staged and HEAD has moved). If the staged diff changed after approval, the harness warns and asks whether to re-review.
+   - A lane's next milestone starts only once you have committed the previous one (its paths are no longer staged and HEAD has moved). If what you committed under a milestone's paths differs from what the reviewer approved (you edited it after review), the harness warns you; `/build reset M<n>` builds and reviews it again.
    - Use plain `git commit -F ...`, not `git commit -a`: `-a` would also sweep in the other lane's unfinished work.
 6. **`/build` command:** runs the state machine below. State lives in `build/state.json` (per milestone: status, round, builder model, last issues), so the build can be resumed with `/build` after a crash, Ctrl+C or a commit pause. `/build status` and `/build only M3` are also available.
 
@@ -201,7 +205,7 @@ for each lane, for milestone in the lane (skip if state = done):
   - It sees only the spec, the diff and real test output, never the builder's claims.
   - It can rerun the tests itself.
   - It cannot edit, so it never reviews its own work.
-- **Acceptance tests are fixed in advance:** Copilot writes `tests/acceptance/test_M<n>.py` before the build starts. The builder can add tests but can't weaken these.
+- **Acceptance tests are fixed in advance:** Copilot writes `tests/acceptance/test_m<n>.py`, `frontend/src/__acceptance__/*` and `frontend/e2e/acceptance.spec.ts` before the build starts; they are protected paths. The builder can add tests but can't weaken these.
 - **Rubric the reviewer applies:**
   - Does the work meet the spec and contracts?
   - Do the tests pass and actually test the behaviour?
@@ -222,7 +226,7 @@ for each lane, for milestone in the lane (skip if state = done):
 - The frontend lane (M5) depends only on the M1 contracts and a mock API, so it runs in parallel with the backend lane (M2–M4, M6). The lanes own disjoint paths, enforced by a hook, and each milestone's commit message says exactly what it changed.
 - Milestones are grouped by subsystem (7 instead of 16), so there are fewer reviews. Each milestone's spec lists sub-steps, and the builder runs the tests after each sub-step rather than only at the end.
 
-## 7. Milestones (`build/MILESTONES.md`)
+## 7. Milestones (`build/milestones.json`, specs in `build/specs/M<n>.md`)
 | # | Builder | Milestone | Owns | Acceptance |
 |---|---|---|---|---|
 | M1 | haiku | **Core:** scaffold (`requirements.txt`, `package.json`, `.env.example`, `.gitignore`, `git init`), Pydantic models for section 4, trip JSON store, LLM client, agent loop with tool calling, hooks, source ledger + claim downgrade, trace, `FakeLLM` | root, `backend/app/{models,store}.py`, `backend/app/agent/` | `pytest` + `npm run build` ok; models round-trip; loop runs tools; a hook blocks a call; call cap enforced; an unfetched URL forces `unverified` |

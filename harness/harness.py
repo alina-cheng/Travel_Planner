@@ -829,10 +829,36 @@ def is_protected(path: str) -> bool:
     return False
 
 
+def allowed_paths() -> list[str] | None:
+    """Return the paths /build lets this agent write (HARNESS_ALLOWED_PATHS), or None for no limit."""
+    raw = os.environ.get("HARNESS_ALLOWED_PATHS")
+    if not raw:
+        return None
+    with suppress(ValueError):
+        paths = json.loads(raw)
+        if isinstance(paths, list):
+            return [str(p) for p in paths]
+    return []
+
+
+def in_allowed(path: str, allowed: list[str]) -> bool:
+    """Return whether a project path is under one of the allowed paths."""
+    try:
+        rel = checked(path).relative_to(PROJECT).as_posix()
+    except ValueError:
+        return False
+    for entry in allowed:
+        entry = entry.rstrip("/")
+        if entry in {"", "."} or rel == entry or rel.startswith(entry + "/"):
+            return True
+    return False
+
+
 def pre_tool_use(name: str, args: dict) -> str | None:
-    """Refuse a write to a protected path by an agent the harness started."""
+    """Refuse a write to a protected path, or outside the milestone's paths, by an agent the harness started."""
     if AGENT["role"] is None:  # the chat itself: the user is watching
         return None
+    allowed = allowed_paths()
     if name in {"write_file", "edit_file"}:
         with suppress(ValueError, TypeError, KeyError):
             if is_protected(args["path"]):
@@ -841,12 +867,20 @@ def pre_tool_use(name: str, args: dict) -> str | None:
                     "settings.json): acceptance tests, the harness, build/ and keys "
                     "are fixed. Change your code so the tests pass instead."
                 )
+            if allowed is not None and not in_allowed(args["path"], allowed):
+                return (
+                    f"refused: {args['path']} is outside this milestone's paths "
+                    f"({', '.join(allowed)}). Another milestone owns it." + ESCALATE_HINT
+                )
     if name in {"run_command"} and AGENT["role"] != "reviewer":
         with suppress(ValueError):
             tokens = shlex.split(str(args.get("command", "")))
             if tokens[:1] == ["git"] and tokens[1:2] and tokens[1] in {"rm", "mv", "restore"}:
-                if any(is_protected(t) for t in tokens[2:] if not t.startswith("-")):
+                targets = [t for t in tokens[2:] if not t.startswith("-")]
+                if any(is_protected(t) for t in targets):
                     return "refused: that git command touches a protected path"
+                if allowed is not None and not all(in_allowed(t, allowed) for t in targets):
+                    return "refused: that git command touches a path outside this milestone's paths"
     return None
 
 
@@ -1264,6 +1298,9 @@ ROLES: dict[str, dict[str, Any]] = {
             "5. Never commit: the harness commits after an independent review.\n"
             "6. Stay inside the files the milestone owns unless a fix elsewhere is "
             "required, and say so in your report.\n"
+            "7. Issues from the reviewer can be wrong. Check each one against the "
+            "code and the tests. If one is wrong, do not change code for it; add a "
+            "line to your report: 'DISPUTE: <the issue> -- <your evidence>'.\n"
             "When all of the milestone's test commands pass, reply with a short "
             "report: what you built, files changed, test results, and anything "
             "unfinished. If you need a decision only the user can make (a new "
@@ -1292,10 +1329,16 @@ ROLES: dict[str, dict[str, Any]] = {
             "- The code would run for a user following the README/setup.\n"
             "Do not request changes for style preferences alone; only for real "
             "defects, spec gaps, or risks. Be specific: file, problem, fix.\n"
+            "Verify before you report: read the file or run the code for every "
+            "issue. Never report something you have not checked, and quote the "
+            "exact line or output as evidence. If the builder disputes an earlier "
+            "issue, check its evidence and drop the issue when the dispute is right.\n"
             "Finish with ONLY a JSON object as the last thing in your reply:\n"
             '{"verdict": "APPROVE" | "REQUEST_CHANGES" | "ESCALATE", '
             '"summary": "<one paragraph>", "issues": [{"severity": "blocker|major|minor", '
-            '"file": "<path>", "problem": "<what is wrong>", "fix": "<what to do>"}]}\n'
+            '"file": "<path>", "evidence": "<exact quoted line or output>", '
+            '"problem": "<what is wrong>", "fix": "<what to do>"}]}\n'
+            "Minor issues alone do not block: APPROVE and list them.\n"
             "Use ESCALATE only when the spec itself is contradictory or a decision "
             "needs the user (e.g. a contract change)."
         ),
@@ -1392,17 +1435,94 @@ async def spawn(goal: str, context: list[dict]) -> None:
 STOP_GRACE_SECONDS = 5  # the manager stops itself at the limit; then it is stopped
 
 
+# -------------------------------------------------------------------- build
+#
+#   /build    builder -> harness runs tests -> impartial reviewer -> stage -> user commits
+#   The logic is in build.py; this wires it to real copies of this program.
+
+
+async def build_agent(role: str, model: str, task: str, paths: list[str], log_name: str) -> tuple[str, Any, int]:
+    """Run a builder or reviewer copy of this program on one task. Return (report, exit code, model calls)."""
+    logs = PROJECT / setting("build", "logs", "build/logs")
+    logs.mkdir(parents=True, exist_ok=True)
+    task_file = logs / f"{log_name}.task.md"
+    task_file.write_text(task, encoding="utf-8")
+    run = uuid.uuid4().hex[:8]
+    minutes = setting("build", f"{role}_minutes", 30)
+    deadline = time.time() + 60 * minutes
+    env = {
+        **os.environ,
+        "HARNESS_DEADLINE": str(deadline),
+        "HARNESS_SESSION": SESSION_ID,
+        "HARNESS_RUN": run,
+        "PYTHONUNBUFFERED": "1",
+    }
+    if role == "builder":
+        env["HARNESS_ALLOWED_PATHS"] = json.dumps(paths)
+    else:
+        env.pop("HARNESS_ALLOWED_PATHS", None)
+    since = TRACE_PATH.stat().st_size if TRACE_PATH.is_file() else 0
+    append_trace("build_agent_start", role=role, model=model, log=log_name, spawned_run=run)
+    report, code = await build_module().run_child(
+        child_command(role, log_name, "", model=model, task_file=task_file),
+        env, PROJECT, logs / f"{log_name}.log", f"[{log_name}]",
+        60 * minutes + STOP_GRACE_SECONDS, REPORT_MARK, print,
+    )
+    calls = build_module().count_model_calls(TRACE_PATH, run, since)
+    append_trace("build_agent_end", role=role, model=model, log=log_name, exit_code=code, model_calls=calls, report=report[-4000:])
+    return report, code, calls
+
+
+async def build_test(cmd: str, cwd: str) -> tuple[int, str]:
+    """Run one of a milestone's test commands the way the builder's run_command would."""
+    timeout = setting("build", "command_timeout_seconds", 900)
+    return await build_module().run_test_command(cmd, checked(cwd or "."), command_env(), timeout)
+
+
+def build_module() -> Any:
+    """Import build.py from this folder (it sits next to harness.py)."""
+    if str(HERE) not in sys.path:
+        sys.path.insert(0, str(HERE))
+    import build as module  # noqa: PLC0415
+
+    return module
+
+
+async def build(args: str, context: list[dict]) -> None:
+    """/build [status | only M3 | reset M3]: build the milestones in build/milestones.json."""
+    if AGENT["role"] is not None:
+        print("[build] only the chat can run /build")
+        return
+    if PLAN["active"]:
+        print("[build] plan mode is on: /approve or /cancel it first.")
+        return
+    module = build_module()
+    deps = module.Deps(
+        root=PROJECT,
+        settings=SETTINGS.get("build", {}),
+        run_agent=build_agent,
+        run_test=build_test,
+    )
+    append_trace("build", args=args)
+    try:
+        await module.command(args, deps)
+    except FileNotFoundError as error:
+        print(f"[build] {error}")
+    context.append({"role": "user", "content": f"/build {args}".strip()})
+    context.append({"role": "assistant", "content": "(/build ran; see build/state.json and build/logs/)"})
+
+
 # --------------------------------------------------------------------- loop
 
 
 # To add a command: write its function above, then add its name here.
 # A command is typed in the chat as /name; the model cannot run one.
-COMMANDS = [plan, approve, cancel, spawn]
+COMMANDS = [plan, approve, cancel, spawn, build]
 
 COMMAND_FUNCTIONS = {function.__name__: function for function in COMMANDS}
 
 
-async def run_command(line: str, context: list[dict]) -> str | None:
+async def run_slash_command(line: str, context: list[dict]) -> str | None:
     """Run a /command. Return a prompt for the model, or None with none to send."""
     name, _, rest = line[1:].partition(" ")
     if name not in COMMAND_FUNCTIONS:
@@ -1643,7 +1763,7 @@ async def main() -> None:
             if not user:
                 continue
             if user.startswith("/"):
-                user = await run_command(user, context)
+                user = await run_slash_command(user, context)
                 if user is None:  # the command did all there was to do
                     continue
             context.append({"role": "user", "content": user})

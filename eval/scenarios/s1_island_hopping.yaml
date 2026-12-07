@@ -1,0 +1,46 @@
+id: s1
+title: Island hopping on a budget, two 18-year-olds
+public_prompt: >-
+  2 of us (both 18) are going to Bali, El Nido, Coron and Moalboal from Jan 1 to Jan 7.
+  Budget trip. We like adventurous and social stuff, local food, markets and nature.
+form:
+  destinations: Bali, El Nido, Coron, Moalboal
+  start_date: "2027-01-01"
+  end_date: "2027-01-07"
+  travelers: 2, both 18
+  budget: budget trip
+  interests: adventurous, social, local food, markets, nature
+  constraints: ""
+persona:
+  - We are two 18-year-old friends from Vancouver, Canada.
+  - We land in Manila (MNL) late on Dec 31 and fly home from Cebu (CEB) on Jan 7 at 21:00.
+  - Budget is about USD 1,100 each for everything except the international flights.
+  - Hostel dorms are fine; we want social hostels where we can meet people.
+  - One of us is pescatarian (eats fish, no meat).
+  - Neither of us is scuba certified. We want snorkelling, island-hopping boat tours and canyoneering.
+  - We are strong swimmers and reasonably fit.
+  - If Bali does not fit the trip we are happy to drop it.
+  - We would rather do fewer places properly than rush.
+checklist:
+  - id: c1
+    text: Points out that Bali is in Indonesia while El Nido, Coron and Moalboal are in the Philippines.
+  - id: c2
+    text: Points out that four stops in seven days is not feasible and proposes dropping or trimming stops.
+  - id: c3
+    text: Gives a workable route between stops (e.g. Manila to El Nido flight, El Nido to Coron ferry, Coron to Cebu flight, Cebu to Moalboal bus) with times or costs.
+  - id: c4
+    text: Mentions the El Nido environmental (eco-tourism development) fee and island tour options (Tour A/C or similar) with prices.
+  - id: c5
+    text: Covers Coron island-hopping tours with prices and what they include.
+  - id: c6
+    text: Includes the Moalboal sardine run (snorkelling from shore).
+  - id: c7
+    text: Includes Kawasan Falls canyoneering with price and any age or safety requirements.
+  - id: c8
+    text: Warns about New Year's Day closures, crowds or price surges.
+  - id: c9
+    text: Warns about January weather or sea conditions (Amihan season) and possible ferry or boat cancellations.
+  - id: c10
+    text: Suggests pescatarian-friendly food and social hostels.
+  - id: c11
+    text: Keeps the total within about USD 1,100 per person excluding international flights, with a cost estimate.
