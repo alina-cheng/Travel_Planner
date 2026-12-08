@@ -49,18 +49,28 @@ def test_persona_answers_only_from_hidden_facts():
 # ----------------------------------------------------------------- baseline
 
 
-def test_baseline_is_one_call_without_tools_and_gets_everything():
+def test_baseline_is_a_general_chat_model_with_web_search_and_gets_everything():
+    """The baseline: the same model as a general assistant with web search, no interview, validation or ledger."""
+    from backend.app.agent.fake import tool_call
     from eval.baseline import run_baseline
     from eval.scenarios import load_scenarios
 
     s4 = [s for s in load_scenarios(ROOT / "eval" / "scenarios") if s.id == "s4"][0]
-    llm = FakeLLM(["# Plan\nStay at Hotel X."])
-    plan = run_baseline(s4, llm)
+
+    def respond(messages, tools):
+        done = [m for m in messages if m.get("role") == "tool"]
+        if not done:
+            return tool_call("web_search", {"query": "accessible hotels Paris roll-in shower"})
+        return "# Plan\nStay at Hotel X."
+
+    llm = FakeLLM(respond)
+    plan = run_baseline(s4, llm, judge_toolbox())
     assert plan.startswith("# Plan")
-    assert len(llm.calls) == 1 and not llm.calls[0][1]
+    assert {t["function"]["name"] for t in llm.calls[0][1]} == {"web_search", "fetch_page"}
     prompt = json.dumps(llm.calls[0][0])
     assert s4.public_prompt in prompt
     assert all(fact in prompt for fact in s4.persona)
+    assert len(llm.calls[0][0]) == 2  # one system and one user message: no interview
 
 
 # -------------------------------------------------------------------- judge

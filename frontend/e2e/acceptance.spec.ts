@@ -2,7 +2,16 @@
 // playwright.config.ts (written by the builder) starts both servers; see build/specs/M7.md.
 import { expect, test } from "@playwright/test";
 
+// A 1x1 transparent PNG served in place of OpenStreetMap tiles: the test stays offline.
+const BLANK_PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=", "base64");
+
 test("plan a trip end to end in demo mode", async ({ page }) => {
+  await page.route(/^https?:\/\/(?!localhost|127\.0\.0\.1)/, (route) => {
+    if (/tile\.openstreetmap\.org/.test(route.request().url())) {
+      return route.fulfill({ status: 200, contentType: "image/png", body: BLANK_PNG });
+    }
+    return route.abort(); // nothing else may leave the machine
+  });
   await page.goto("/");
   await expect(page.getByRole("heading", { name: /travel planner/i })).toBeVisible();
 
@@ -22,7 +31,7 @@ test("plan a trip end to end in demo mode", async ({ page }) => {
   await page.getByRole("button", { name: /research all/i }).click();
   const cards = page.getByRole("article");
   await expect(cards.first()).toBeVisible({ timeout: 60_000 });
-  await expect(page.getByText(/^(confirmed|estimated|unverified)$/).first()).toBeVisible();
+  await expect(page.getByText(/^(confirmed|reported|estimated|unverified)$/).first()).toBeVisible();
 
   const activities = page.locator('article[data-category="activities"]');
   await expect(activities.first()).toBeVisible();

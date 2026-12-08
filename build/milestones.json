@@ -6,12 +6,25 @@
       "lane": "core",
       "builder": "haiku",
       "spec": "build/specs/M1.md",
-      "paths": ["backend/", "tests/", "requirements.txt", ".env.example"],
+      "paths": [
+        "backend/",
+        "tests/",
+        "requirements.txt",
+        ".env.example"
+      ],
       "depends_on": [],
-      "acceptance": ["tests/acceptance/test_m1.py"],
+      "acceptance": [
+        "tests/acceptance/test_m1.py"
+      ],
       "tests": [
-        {"cmd": "python -m pip install -q -r requirements.txt", "cwd": "."},
-        {"cmd": "python -m pytest tests/acceptance/test_m1.py -q", "cwd": "."}
+        {
+          "cmd": "python -m pip install -q -r requirements.txt",
+          "cwd": "."
+        },
+        {
+          "cmd": "python -m pytest tests/acceptance/test_m1.py -q",
+          "cwd": "."
+        }
       ]
     },
     {
@@ -20,12 +33,27 @@
       "lane": "backend",
       "builder": "haiku",
       "spec": "build/specs/M2.md",
-      "paths": ["backend/", "tests/", "requirements.txt", ".env.example"],
-      "depends_on": ["M1"],
-      "acceptance": ["tests/acceptance/test_m2.py"],
+      "paths": [
+        "backend/",
+        "tests/",
+        "requirements.txt",
+        ".env.example"
+      ],
+      "depends_on": [
+        "M1"
+      ],
+      "acceptance": [
+        "tests/acceptance/test_m2.py"
+      ],
       "tests": [
-        {"cmd": "python -m pip install -q -r requirements.txt", "cwd": "."},
-        {"cmd": "python -m pytest tests/acceptance/test_m1.py tests/acceptance/test_m2.py -q", "cwd": "."}
+        {
+          "cmd": "python -m pip install -q -r requirements.txt",
+          "cwd": "."
+        },
+        {
+          "cmd": "python -m pytest tests/acceptance/test_m1.py tests/acceptance/test_m2.py -q",
+          "cwd": "."
+        }
       ]
     },
     {
@@ -34,12 +62,27 @@
       "lane": "backend",
       "builder": "sonnet",
       "spec": "build/specs/M3.md",
-      "paths": ["backend/", "tests/", "requirements.txt", ".env.example"],
-      "depends_on": ["M2"],
-      "acceptance": ["tests/acceptance/test_m3.py"],
+      "paths": [
+        "backend/",
+        "tests/",
+        "requirements.txt",
+        ".env.example"
+      ],
+      "depends_on": [
+        "M2"
+      ],
+      "acceptance": [
+        "tests/acceptance/test_m3.py"
+      ],
       "tests": [
-        {"cmd": "python -m pip install -q -r requirements.txt", "cwd": "."},
-        {"cmd": "python -m pytest tests/acceptance/test_m1.py tests/acceptance/test_m2.py tests/acceptance/test_m3.py -q", "cwd": "."}
+        {
+          "cmd": "python -m pip install -q -r requirements.txt",
+          "cwd": "."
+        },
+        {
+          "cmd": "python -m pytest tests/acceptance/test_m1.py tests/acceptance/test_m2.py tests/acceptance/test_m3.py -q",
+          "cwd": "."
+        }
       ]
     },
     {
@@ -48,12 +91,85 @@
       "lane": "backend",
       "builder": "haiku",
       "spec": "build/specs/M4.md",
-      "paths": ["backend/", "tests/", "requirements.txt", ".env.example"],
-      "depends_on": ["M3"],
-      "acceptance": ["tests/acceptance/test_m4.py"],
+      "paths": [
+        "backend/",
+        "tests/",
+        "requirements.txt",
+        ".env.example"
+      ],
+      "depends_on": [
+        "M3"
+      ],
+      "acceptance": [
+        "tests/acceptance/test_m4.py"
+      ],
       "tests": [
-        {"cmd": "python -m pip install -q -r requirements.txt", "cwd": "."},
-        {"cmd": "python -m pytest tests/acceptance/test_m1.py tests/acceptance/test_m2.py tests/acceptance/test_m3.py tests/acceptance/test_m4.py -q", "cwd": "."}
+        {
+          "cmd": "python -m pip install -q -r requirements.txt",
+          "cwd": "."
+        },
+        {
+          "cmd": "python -m pytest tests/acceptance/test_m1.py tests/acceptance/test_m2.py tests/acceptance/test_m3.py tests/acceptance/test_m4.py -q",
+          "cwd": "."
+        }
+      ]
+    },
+    {
+      "id": "M4b",
+      "title": "Evidence-backed research: quotes, cross-checks, 3+ viable options, essentials, travel times",
+      "lane": "backend",
+      "builder": "sonnet",
+      "spec": "build/specs/M4b.md",
+      "paths": [
+        "backend/",
+        "tests/",
+        "requirements.txt",
+        ".env.example"
+      ],
+      "depends_on": [
+        "M4"
+      ],
+      "acceptance": [
+        "tests/acceptance/test_m4b.py"
+      ],
+      "tests": [
+        {
+          "cmd": "python -m pip install -q -r requirements.txt",
+          "cwd": "."
+        },
+        {
+          "cmd": "python -m pytest tests/acceptance/test_m1.py tests/acceptance/test_m2.py tests/acceptance/test_m3.py tests/acceptance/test_m4.py tests/acceptance/test_m4b.py tests/unit -q",
+          "cwd": "."
+        }
+      ]
+    },
+    {
+      "id": "M4c",
+      "title": "Itinerary chained from research and criteria; editing; budget; constraint checks",
+      "lane": "backend",
+      "builder": "sonnet",
+      "spec": "build/specs/M4c.md",
+      "paths": [
+        "backend/",
+        "tests/",
+        "requirements.txt",
+        ".env.example"
+      ],
+      "depends_on": [
+        "M4b"
+      ],
+      "acceptance": [
+        "tests/acceptance/test_m4c.py"
+      ],
+      "tests": [
+        {
+          "cmd": "python -m pip install -q -r requirements.txt",
+          "cwd": "."
+        },
+        {
+          "cmd": "python -m pytest tests/acceptance/test_m1.py tests/acceptance/test_m2.py tests/acceptance/test_m3.py tests/acceptance/test_m4.py tests/acceptance/test_m4b.py tests/acceptance/test_m4c.py tests/unit -q",
+          "cwd": "."
+        }
       ]
     },
     {
@@ -62,8 +178,12 @@
       "lane": "frontend",
       "builder": "sonnet",
       "spec": "build/specs/M5.md",
-      "paths": ["frontend/"],
-      "depends_on": ["M1"],
+      "paths": [
+        "frontend/"
+      ],
+      "depends_on": [
+        "M1"
+      ],
       "acceptance": [
         "frontend/src/__acceptance__/api.test.ts",
         "frontend/src/__acceptance__/interview.test.tsx",
@@ -72,23 +192,78 @@
         "frontend/src/__acceptance__/app.test.tsx"
       ],
       "tests": [
-        {"cmd": "npm install --no-audit --no-fund", "cwd": "frontend"},
-        {"cmd": "npm run build", "cwd": "frontend"},
-        {"cmd": "npx vitest run", "cwd": "frontend"}
+        {
+          "cmd": "npm install --no-audit --no-fund",
+          "cwd": "frontend"
+        },
+        {
+          "cmd": "npm run build",
+          "cwd": "frontend"
+        },
+        {
+          "cmd": "npx vitest run",
+          "cwd": "frontend"
+        }
+      ]
+    },
+    {
+      "id": "M5b",
+      "title": "Frontend: evidence, viability, essentials, budget, brief editor, itinerary editing",
+      "lane": "frontend",
+      "builder": "sonnet",
+      "spec": "build/specs/M5b.md",
+      "paths": [
+        "frontend/"
+      ],
+      "depends_on": [
+        "M5"
+      ],
+      "acceptance": [
+        "frontend/src/__acceptance__/m5b.test.tsx"
+      ],
+      "tests": [
+        {
+          "cmd": "npm install --no-audit --no-fund",
+          "cwd": "frontend"
+        },
+        {
+          "cmd": "npm run build",
+          "cwd": "frontend"
+        },
+        {
+          "cmd": "npx vitest run",
+          "cwd": "frontend"
+        }
       ]
     },
     {
       "id": "M6",
       "title": "Evaluation: persona, baseline, judge, sheets, demo mode",
       "lane": "backend",
-      "builder": "haiku",
+      "builder": "sonnet",
       "spec": "build/specs/M6.md",
-      "paths": ["backend/", "eval/", "tests/", "requirements.txt", ".env.example"],
-      "depends_on": ["M4"],
-      "acceptance": ["tests/acceptance/test_m6.py"],
+      "paths": [
+        "backend/",
+        "eval/",
+        "tests/",
+        "requirements.txt",
+        ".env.example"
+      ],
+      "depends_on": [
+        "M4c"
+      ],
+      "acceptance": [
+        "tests/acceptance/test_m6.py"
+      ],
       "tests": [
-        {"cmd": "python -m pip install -q -r requirements.txt", "cwd": "."},
-        {"cmd": "python -m pytest tests/acceptance/test_m1.py tests/acceptance/test_m2.py tests/acceptance/test_m3.py tests/acceptance/test_m4.py tests/acceptance/test_m6.py -q", "cwd": "."}
+        {
+          "cmd": "python -m pip install -q -r requirements.txt",
+          "cwd": "."
+        },
+        {
+          "cmd": "python -m pytest tests/acceptance/test_m1.py tests/acceptance/test_m2.py tests/acceptance/test_m3.py tests/acceptance/test_m4.py tests/acceptance/test_m4b.py tests/acceptance/test_m4c.py tests/acceptance/test_m6.py tests/unit -q",
+          "cwd": "."
+        }
       ]
     },
     {
@@ -97,18 +272,57 @@
       "lane": "backend",
       "builder": "haiku",
       "spec": "build/specs/M7.md",
-      "paths": ["README.md", "backend/", "eval/", "tests/", "frontend/", "requirements.txt", ".env.example", "scripts/"],
-      "depends_on": ["M5", "M6"],
-      "acceptance": ["tests/acceptance/test_m7.py", "frontend/e2e/acceptance.spec.ts"],
+      "paths": [
+        "README.md",
+        "backend/",
+        "eval/",
+        "tests/",
+        "frontend/",
+        "requirements.txt",
+        ".env.example",
+        "scripts/"
+      ],
+      "depends_on": [
+        "M5b",
+        "M6"
+      ],
+      "acceptance": [
+        "tests/acceptance/test_m7.py",
+        "frontend/e2e/acceptance.spec.ts"
+      ],
       "tests": [
-        {"cmd": "python -m pip install -q -r requirements.txt", "cwd": "."},
-        {"cmd": "python -m pytest tests -q", "cwd": "."},
-        {"cmd": "npm install --no-audit --no-fund", "cwd": "frontend"},
-        {"cmd": "npm run build", "cwd": "frontend"},
-        {"cmd": "npx vitest run", "cwd": "frontend"},
-        {"cmd": "npx playwright install chromium", "cwd": "frontend"},
-        {"cmd": "npx playwright test", "cwd": "frontend"},
-        {"cmd": "python -m pytest tests/e2e -m live -q -rs", "cwd": "."}
+        {
+          "cmd": "python -m pip install -q -r requirements.txt",
+          "cwd": "."
+        },
+        {
+          "cmd": "python -m pytest tests -q",
+          "cwd": "."
+        },
+        {
+          "cmd": "npm install --no-audit --no-fund",
+          "cwd": "frontend"
+        },
+        {
+          "cmd": "npm run build",
+          "cwd": "frontend"
+        },
+        {
+          "cmd": "npx vitest run",
+          "cwd": "frontend"
+        },
+        {
+          "cmd": "npx playwright install chromium",
+          "cwd": "frontend"
+        },
+        {
+          "cmd": "npx playwright test",
+          "cwd": "frontend"
+        },
+        {
+          "cmd": "python -m pytest tests/e2e -m live -q -rs",
+          "cwd": "."
+        }
       ]
     }
   ]

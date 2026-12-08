@@ -378,3 +378,23 @@ def test_env_example_is_readable_but_env_is_not(harness):
     assert harness.read_file(".env.example") == "KEY=\n"
     with pytest.raises(ValueError):
         harness.read_file(".env")
+
+
+def test_invalid_tool_arguments_are_cleaned_from_the_history(harness, monkeypatch):
+    replies = iter([
+        {"role": "assistant", "content": None, "tool_calls": [{"id": "c1", "type": "function", "function": {"name": "list_files", "arguments": '{"path": "." oops'}}], "_finish_reason": "tool_calls"},
+        {"role": "assistant", "content": "done", "_finish_reason": "stop"},
+    ])
+    sent = []
+
+    def fake_call(context, tools, model=None):
+        sent.append(json.loads(json.dumps(context)))
+        return next(replies)
+
+    monkeypatch.setattr(harness, "call_model", fake_call)
+    monkeypatch.setitem(harness.AGENT, "task", None)
+    context = [{"role": "system", "content": "s"}, {"role": "user", "content": "go"}]
+    assert asyncio.run(harness.answer(context, [], {}, set())) == "done"
+    call = sent[1][2]["tool_calls"][0]
+    assert call["function"]["arguments"] == "{}" and "_raw_arguments" not in call
+    assert "not a JSON object" in sent[1][3]["content"]

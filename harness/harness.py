@@ -1571,7 +1571,7 @@ def answer_without_server(
 ) -> str | None:
     """Return a tool call's result when no server is needed, else None."""
     if args is None:
-        return "Error: the arguments are not JSON"
+        return "Error: the arguments are not a JSON object; call the tool again with valid JSON arguments"
     if name in deny:
         return (
             f"refused: {name} matches a deny entry under permissions in settings.json"
@@ -1596,9 +1596,12 @@ async def run_tool(
 ) -> str | list[dict]:
     """Run one tool call, local or on a server, and record it in the trace."""
     name = tool_call["function"]["name"]
+    raw = tool_call.pop("_raw_arguments", None)  # set by sanitize_tool_arguments: the model's invalid text
     try:
-        args = json.loads(tool_call["function"]["arguments"] or "{}")
+        args = None if raw is not None else json.loads(tool_call["function"]["arguments"] or "{}")
     except json.JSONDecodeError:
+        args = None
+    if not isinstance(args, dict):
         args = None
     append_trace("tool_call", name=name, arguments=args)
 
@@ -1610,6 +1613,24 @@ async def run_tool(
 
 
 KEEP_RECENT_RESULTS = 12  # tool results never shortened by compact()
+
+
+def sanitize_tool_arguments(reply: dict) -> None:
+    """Replace tool-call arguments that are not a JSON object with "{}" in the history.
+
+    run_tool still sees the original text and tells the model it was invalid. Some gateways
+    reject the whole conversation (HTTP 400) when a past tool call's arguments are not an object.
+    """
+    for call in reply.get("tool_calls") or []:
+        function = call.get("function") or {}
+        raw = function.get("arguments")
+        try:
+            ok = isinstance(json.loads(raw or "{}"), dict)
+        except (json.JSONDecodeError, TypeError):
+            ok = False
+        if not ok:
+            call["_raw_arguments"] = raw
+            function["arguments"] = "{}"
 
 
 def compact(context: list[dict]) -> None:
@@ -1675,6 +1696,7 @@ async def answer(
             return say(f"[harness] {error}{hint}")
 
         finish = reply.pop("_finish_reason", None)
+        sanitize_tool_arguments(reply)
         context.append(reply)
         if finish == "length" and not reply.get("tool_calls"):
             # Cut off mid-reply (often mid write_file): an empty or partial reply is not an answer.

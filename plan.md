@@ -2,11 +2,11 @@
 
 ## 1. Decisions
 - **App:** FastAPI backend + React/Vite frontend, run locally (`pip install`, `npm install`, `.env`).
-- **App runtime model:** `external/haiku-5-5` via course LiteLLM. The no-tools baseline uses the same model.
+- **App runtime model:** `external/haiku-5-5` via course LiteLLM. The baseline (a general-purpose assistant with web search) uses the same model.
 - **Build harness:** p08 harness copied to `Travel_Planner/harness/`, upgraded by Copilot first (section 6). It then builds the app.
 - **Builder model:** `external/sonnet-5-5` from the start for M3 (agents) and M5 (frontend). The other milestones start on `external/haiku-5-5` and switch automatically to `external/sonnet-5-5` after 2 failed rounds. **Reviewer model:** `external/gpt-6.1-sol` (different model family).
 - **Scope:** any destination, multi-stop, max 7 days, up to 5 options per category per city.
-- **Data sources:** Tavily (search), `fetch_page` (httpx + readability), Nominatim (geocoding), OSRM (travel time, with a haversine fallback labelled `estimated`).
+- **Data sources:** Tavily (search), `fetch_page` (httpx + readability), Nominatim with a Photon fallback (geocoding, both OpenStreetMap, no key), OSRM (travel time, with a haversine fallback labelled `estimated`).
 - **Persistence:** `trips/<id>.json`. **MCP:** stretch goal only.
 
 ## 2. Class concepts -> where they live
@@ -22,15 +22,16 @@
 ## 3. Pipeline
 1. **Interview tab:** a short form, then the Interviewer returns JSON follow-up questions (shown as clickable cards) and conflicts. The result is a `TripBrief`.
 2. **Research:** the user clicks Research, and can re-run it per category. The Planner creates (city x category) tasks, and Researchers run them in parallel, each with its skill file.
-3. **Validator:** fetches each option's sources and labels every field `confirmed | estimated | unverified`, with a list of gaps.
-4. **Research tab:** option cards, a save-to-workspace action, and a side-by-side compare table.
-5. **Itinerary tab:** an Auto-draft button, a Leaflet map, and a FullCalendar view with drag/drop.
-6. **Deterministic schedule checker** (no LLM) runs on every edit. It flags overlaps, visits outside opening hours, travel time longer than the gap, and overloaded days.
+3. **Evidence rule (code, not the model):** every fact carries a verbatim quote from a page the agent opened, with its URL. `confirmed` = the quote is on the page, the value is in the quote, and the source is official (or a second independent page agrees); `reported` = the same checks from one non-official page; `estimated` = the agent's own estimate with a stated basis; `unverified` = failed checks (reason in gaps). The validator opens more pages to upgrade facts.
+4. **Coverage:** researchers keep going until at least 3 options per category per city are viable for the brief (age, closures on the dates, budget, accessibility); non-viable ones stay visible with reasons; "Find more" adds more. **Essentials** (entry rules, season/weather, holidays and closures, safety, customs, money, book-ahead) are researched per country under the same evidence rule.
+5. **Research tab:** option cards with quotes and source links (text-fragment links to the quoted passage), viability, travel time from the saved lodging, hide, find more, a budget bar, essentials, and a side-by-side compare table. **Brief editor:** day window, transit limit, pace, priorities.
+6. **Itinerary tab:** the agent chooses days and order from the brief, research and a travel-time table; code chains exact times from researched opening hours, departures and durations within the day window; the checker's issues go back to the agent for one repair round. Every item is labelled researched / estimated / placeholder / user, with notes. Users drag, resize (locks the item), swap, remove, add and re-plan a day; what does not fit is listed with the reason. Leaflet map (visits + lodging) and FullCalendar.
+7. **Deterministic checker** (no LLM) on every edit: overlaps, closures, travel time vs gap, overload, outside the trip, day window, daily transit limit, age limits, accessibility, budget.
 
 ## 4. Contracts (written first, frozen; changing one is a major decision)
 The binding versions are `build/specs/M*.md` and the fixed acceptance tests (`tests/acceptance/`,
 `frontend/src/__acceptance__/`, `frontend/e2e/acceptance.spec.ts`). Summary:
-- `Claim = {value, status: confirmed|estimated|unverified, source_url?}`. "confirmed" means a page the agent actually opened says so; the source ledger enforces this in code.
+- `Claim = {value, status: confirmed|reported|estimated|unverified, source_url, quote, basis, source_quality: official|third_party, corroborated_by[]}`. Status is decided in code (M4b, `agents/evidence.py`).
 - `Option = {id, city, category, name, description, tags[], price: Claim, price_usd, price_unit, hours: Claim, open_hours{mon..sun: ["HH:MM-HH:MM"]}, age_restriction: Claim, accessibility: Claim, address: Claim, lat, lng, est_duration_min, transport_notes, sources[], fit_score, fit_breakdown{}, gaps[]}`
 - `TripBrief = {travelers[{age, notes}], origin, stops[{city, country, nights}], start_date, end_date, budget{amount, currency, scope, excludes}, interests[], constraints[], priorities{budget, interests, accessibility, proximity: 0-1}, conflicts[{issue, severity, suggestion}], open_questions[]}`
 - `ItineraryItem = {id, option_id, day, start, end, travel_from_prev_min, locked, note}`. `CheckIssue = {item_id, kind: overlap|closed|travel|overload|outside_trip, message}`
@@ -132,6 +133,7 @@ The baseline gets `public_prompt` plus the whole `persona` in one shot, so it is
   - Stays within budget.
 
 ### Metrics
+- **Systems:** our agent vs the same model as a general-purpose assistant with the same web search and page-fetch tools (no interview, researchers, validator, ledger or evidence checks). Both get the same scenario; the baseline gets every persona fact up front.
 - **Factual accuracy:**
   - A judge extracts claims (price, hours, address, age or access rules) and checks each one with `fetch_page` and search.
   - Score = % of claims supported.
@@ -237,19 +239,28 @@ for each lane, for milestone in the lane (skip if state = done):
 | M6 | haiku | **Eval:** scenario YAMLs, persona simulator, agent + baseline runners, judge, hand-check and blind-rating sheets, summary | `eval/` | dry run on `FakeLLM` writes `results.csv` and `summary.md` |
 | M7 | haiku | **Ship:** README, live end-to-end smoke test (S3), Playwright UI smoke test | `README.md`, `tests/e2e/` | reviewer follows the README from a clean clone; live S3 run completes |
 
-Dependencies: M1 first. Then the backend lane (M2 → M3 → M4 → M6) and the frontend lane (M5) run in parallel. M7 runs after both lanes finish.
+| M4b | sonnet | **Evidence-backed research:** quotes checked in code, official/corroborated = confirmed, 3+ viable options + find more, essentials, travel time from lodging, hide, geocoding fix | `backend/` | `test_m4b.py` |
+| M4c | sonnet | **Itinerary from research + criteria:** agent orders days, code chains times, timing labels, self-repair, unscheduled list, edit API, budget, constraint checks | `backend/` | `test_m4c.py` |
+| M5b | sonnet | **Frontend for M4b/M4c:** evidence rendering, viability, essentials, budget, brief editor, itinerary editing | `frontend/` | `m5b.test.tsx` |
+
+M4b, M4c and M5b were added after an honest audit against the proposal (after M4). M6 moved to sonnet.
+
+Dependencies: M1 first. Then the backend lane (M2 → M3 → M4 → M4b → M4c → M6) and the frontend lane (M5 → M5b) run in parallel. M7 runs after both lanes finish.
 
 ## 8. User to-dos
 - Get a Tavily API key and add `TAVILY_API_KEY` to `.env`.
 - Update the proposal:
   - The itinerary is drafted in one click, then edited by the user.
-  - The schedule checker is plain code, not the AI.
+  - The schedule checker is plain code; the agent repairs its own draft using the checker's issues (edited schedules are validated by the checker).
+  - Travel times are driving/walking estimates (OSRM or straight-line); public transit is not modelled.
+  - The comparison is against a general-purpose assistant with web search; 5 scenarios = a case study.
   - Accuracy is scored by an AI judge and confirmed by hand-checks.
   - MCP is future work.
 - After M6: run the eval, hand-check 20 claims, and give the blind ratings.
 
 ## 9. Risks
-- Public OSRM is driving-only and rate-limited, so the haversine fallback is labelled `estimated`.
+- Public OSRM is driving-only and rate-limited, so the haversine fallback is labelled `estimated`; no public transit.
+- The evidence rule and 3+ viable options roughly double live research cost (~100–150 Tavily searches per trip on the first run; cached after). A full first eval run can use most of the 1,000/month free tier.
 - Tavily's free tier is 1,000 credits a month, so results are cached by the hook.
 - Bigger milestones are harder for haiku. The hardest ones (M3, M5) start on sonnet-5-5. The rest switch to sonnet automatically after 2 failed rounds, and their sub-steps are tested as they go.
 - Bigger milestones also mean bigger diffs per review. There are fewer reviews overall, and none are spent on code whose tests fail.

@@ -187,7 +187,7 @@ def option_dict(n, url, **extra):
     data = {
         "name": f"Option {n}",
         "description": "A good place",
-        "price": {"value": "1,500 PHP", "status": "confirmed", "source_url": url},
+        "price": {"value": "1,500 PHP", "status": "confirmed", "source_url": url, "quote": "Price 1,500 PHP per person."},
         "price_usd": 26,
         "sources": [url],
         "lat": 11.0 + n / 100,
@@ -235,7 +235,8 @@ def test_researcher_uses_tools_and_returns_validated_options():
     assert all(o.city == "Coron" and o.category == "activities" for o in options)
     assert len({o.id for o in options}) == 5
     real = options[0]
-    assert real.price.status == "confirmed" and ledger.fetched(real.price.source_url)
+    # quoted from one opened, non-official page: "reported" (M4b rule); never "confirmed" without an official or second source
+    assert real.price.status in {"confirmed", "reported"} and ledger.fetched(real.price.source_url)
     fake = next(o for o in options if o.name == "Option 9")
     assert fake.price.status == "unverified" and fake.sources == []  # never opened: downgraded, url dropped
     assert fake.lat == pytest.approx(10.0) and fake.lng == pytest.approx(123.0)  # filled in by geocode
@@ -290,8 +291,8 @@ def test_validator_fetches_sources_and_confirms_only_opened_pages():
         return json.dumps(
             {
                 "fields": {
-                    "price": {"value": "1,500 PHP per person", "status": "confirmed", "source_url": "https://src.example/tour"},
-                    "hours": {"value": "08:00-17:00", "status": "confirmed", "source_url": "https://broken.example/hours"},
+                    "price": {"value": "1,500 PHP per person", "status": "confirmed", "source_url": "https://src.example/tour", "quote": "Price 1,500 PHP per person."},
+                    "hours": {"value": "08:00-17:00", "status": "confirmed", "source_url": "https://broken.example/hours", "quote": "Open 08:00-17:00."},
                 },
                 "gaps": ["Age limit not stated on the page"],
             }
@@ -300,7 +301,8 @@ def test_validator_fetches_sources_and_confirms_only_opened_pages():
     out = validate([option], s1_brief(), FakeLLM(respond), toolbox(), ledger)
     assert len(out) == 1
     checked = out[0]
-    assert checked.price.status == "confirmed" and checked.price.value == "1,500 PHP per person"
+    assert checked.price.status in {"confirmed", "reported"} and checked.price.value == "1,500 PHP per person"
+    assert checked.price.quote == "Price 1,500 PHP per person."
     assert checked.hours.status == "unverified"  # its page could not be opened
     assert "Age limit not stated on the page" in checked.gaps
     assert ledger.fetched("https://src.example/tour")

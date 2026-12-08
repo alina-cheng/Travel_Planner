@@ -185,9 +185,10 @@ def test_greedy_draft_is_clean_and_uses_saved_options(tmp_path):
 
 def test_llm_draft_is_used_when_valid_and_ignored_when_not(tmp_path):
     trip = paris_trip(TripStore(tmp_path))
-    reply = json.dumps({"items": [{"option_id": "orsay", "day": "2027-06-16", "start": "10:00"}, {"option_id": "ghost", "day": "2027-06-16", "start": "13:00"}]})
-    items = draft_itinerary(trip, llm=FakeLLM([reply]), travel=lambda a, b: 15)
-    assert [(i.option_id, i.day.isoformat(), i.start.strftime("%H:%M")) for i in items] == [("orsay", "2027-06-16", "10:00")]
+    # M4c: the agent picks days and order; code chains the times (09:00 placeholder start + 15 min, Orsay opens 09:30)
+    reply = json.dumps({"days": {"2027-06-16": ["orsay", "ghost"]}})
+    items = draft_itinerary(trip, llm=FakeLLM(lambda m, t: reply), travel=lambda a, b: 15)
+    assert [(i.option_id, i.day.isoformat(), i.start.strftime("%H:%M")) for i in items] == [("orsay", "2027-06-16", "09:30")]
     assert items[0].end > items[0].start
     fallback = draft_itinerary(trip, llm=FakeLLM(["no idea"]), travel=lambda a, b: 15)
     assert {"orsay", "versailles", "cafe"} <= {i.option_id for i in fallback}
