@@ -9,8 +9,10 @@ Two kinds of option, both in category transport:
 2. Local getting around in this stop: airport transfers, taxis or ride-hailing, tricycles, scooters, public
    transport, and typical fares. Note what suits children, luggage or reduced mobility.
 
-Fields that matter: duration (`est_duration_min`), schedule (`hours`), price, accessibility, booking advice, and
-start and end points (`address`, `lat`, `lng` of the arrival point).
+Fields that matter: duration (`est_duration_min` and the `duration` claim), schedule (`hours`: put departure times
+and frequency in it, with a quote), price, accessibility, booking advice, and start and end points (`address`,
+`lat`, `lng` of the arrival point).
 
 Sources: prefer the operator's or airline's own site and official timetables, then trusted travel guides. Fares
-and schedules change: mark anything not read on an opened page as `estimated`. Never invent URLs.
+and schedules change: give a verbatim quote from an opened page for each, or mark the fact `estimated` with a
+`basis`. Never invent URLs.

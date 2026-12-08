@@ -2,12 +2,17 @@
 
 from __future__ import annotations
 
+import logging
+
 from fastapi import APIRouter, HTTPException, Request
 from pydantic import BaseModel, Field
 
 from ..checker import check_itinerary
 from ..itinerary import draft_itinerary, make_travel
 from ..models import CheckIssue, ItineraryItem, Option, Trip
+from ..travel import update_trip_with_travel
+
+log = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api/trips")
 
@@ -23,6 +28,11 @@ CLAIM_FIELDS = [
 class SavedBody(BaseModel):
     option_id: str
     saved: bool
+
+
+class HiddenBody(BaseModel):
+    option_id: str
+    hidden: bool = True
 
 
 class ItemsBody(BaseModel):
@@ -64,13 +74,35 @@ def post_saved(request: Request, trip_id: str, body: SavedBody) -> dict:
     trip = _get_trip(request, trip_id)
     if body.option_id not in _options_map(trip):
         raise HTTPException(status_code=404, detail="option not found")
-    if body.saved:
-        if body.option_id not in trip.saved:
-            trip.saved.append(body.option_id)
-    else:
-        trip.saved = [s for s in trip.saved if s != body.option_id]
-    deps.store.save(trip)
-    return {"saved": list(trip.saved)}
+    option_id = body.option_id
+
+    def mutate(t: Trip) -> None:
+        if body.saved:
+            if option_id not in t.saved and option_id in {o.id for o in t.options}:
+                t.saved.append(option_id)
+        else:
+            t.saved = [s for s in t.saved if s != option_id]
+
+    stored = update_trip_with_travel(deps.store, trip_id, mutate, deps.toolbox)
+    return {"saved": list(stored.saved)}
+
+
+@router.post("/{trip_id}/hidden")
+def post_hidden(request: Request, trip_id: str, body: HiddenBody) -> dict:
+    deps = _deps(request)
+    trip = _get_trip(request, trip_id)
+    if body.option_id not in _options_map(trip):
+        raise HTTPException(status_code=404, detail="option not found")
+
+    def mutate(t: Trip) -> None:
+        if body.hidden:
+            if body.option_id not in t.hidden:
+                t.hidden.append(body.option_id)
+        else:
+            t.hidden = [h for h in t.hidden if h != body.option_id]
+
+    stored = deps.store.update(trip_id, mutate)
+    return {"hidden": list(stored.hidden)}
 
 
 @router.get("/{trip_id}/compare")
@@ -79,6 +111,9 @@ def get_compare(request: Request, trip_id: str, ids: str = "") -> dict:
     wanted = [s.strip() for s in ids.split(",") if s.strip()]
     if len(wanted) < 2:
         raise HTTPException(status_code=400, detail="compare needs at least two option ids")
+    hidden = [i for i in wanted if i in trip.hidden]
+    if hidden:
+        raise HTTPException(status_code=400, detail=f"hidden options cannot be compared: {', '.join(hidden)}")
     options = _options_map(trip)
     missing = [i for i in wanted if i not in options]
     if missing:

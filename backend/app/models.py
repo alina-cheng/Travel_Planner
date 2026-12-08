@@ -7,7 +7,7 @@ from typing import Literal
 
 from pydantic import BaseModel, Field
 
-Status = Literal["confirmed", "estimated", "unverified"]
+Status = Literal["confirmed", "reported", "estimated", "unverified"]
 Category = Literal["lodging", "activities", "food", "transport"]
 
 
@@ -15,6 +15,29 @@ class Claim(BaseModel):
     value: str | None = None
     status: Status = "unverified"
     source_url: str | None = None
+    quote: str | None = None  # verbatim text from the page
+    basis: str | None = None  # why an estimate is reasonable
+    source_quality: Literal["official", "third_party"] | None = None  # set by code
+    corroborated_by: list[str] = Field(default_factory=list)  # independent pages that agree (checked by code)
+
+
+class TravelInfo(BaseModel):
+    from_option_id: str
+    from_name: str
+    minutes: int
+    km: float
+    mode: Literal["walking", "driving"]
+    source: Literal["osrm", "haversine"]
+    status: Literal["estimated"] = "estimated"
+
+
+class Advisory(BaseModel):
+    country: str
+    topic: Literal["entry", "health", "weather", "holidays", "safety", "customs", "booking", "money", "transport", "other"] = "other"
+    title: str
+    severity: Literal["info", "warning", "blocker"] = "info"
+    detail: Claim = Field(default_factory=Claim)
+    gaps: list[str] = Field(default_factory=list)  # why the detail could not be backed by evidence
 
 
 class Option(BaseModel):
@@ -23,6 +46,7 @@ class Option(BaseModel):
     category: Category
     name: str
     description: str = ""
+    website: str | None = None
     tags: list[str] = Field(default_factory=list)
     price: Claim = Field(default_factory=Claim)
     price_usd: float | None = None
@@ -35,11 +59,15 @@ class Option(BaseModel):
     lat: float | None = None
     lng: float | None = None
     est_duration_min: int | None = None
+    duration: Claim = Field(default_factory=Claim)
     transport_notes: str = ""
     sources: list[str] = Field(default_factory=list)
     fit_score: float | None = None
     fit_breakdown: dict[str, float] = Field(default_factory=dict)
     gaps: list[str] = Field(default_factory=list)
+    viable: bool | None = None
+    viability: list[str] = Field(default_factory=list)
+    travel_from_lodging: TravelInfo | None = None
 
 
 class Traveler(BaseModel):
@@ -137,3 +165,5 @@ class Trip(BaseModel):
     saved: list[str] = Field(default_factory=list)
     itinerary: list[ItineraryItem] = Field(default_factory=list)
     issues: list[CheckIssue] = Field(default_factory=list)
+    hidden: list[str] = Field(default_factory=list)
+    essentials: list[Advisory] = Field(default_factory=list)

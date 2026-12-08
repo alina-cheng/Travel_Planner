@@ -13,5 +13,6 @@ Fields that matter:
 Mix cheap local favourites, markets and food stalls with one or two special meals. Do not recommend a place whose
 food conflicts with a stated allergy.
 
-Sources: prefer the restaurant's own page or menu, then local guides and reviews. Mark prices and hours you did
-not read on an opened page as `estimated`. Never invent URLs.
+Sources: prefer the restaurant's own page or menu (give it as `website`), then local guides and reviews. Give a
+verbatim quote from an opened page for prices and hours; if no page states them, mark them `estimated` with a
+`basis`. Never invent URLs.

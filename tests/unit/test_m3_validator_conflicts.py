@@ -28,7 +28,7 @@ def _option():
         city="Coron",
         category="food",
         name="Lolo Nonoy's",
-        price=Claim(value="200 PHP", status="estimated", source_url="https://src.example/p"),
+        price=Claim(value="200 PHP", status="estimated", basis="typical local meal price", source_url="https://src.example/p"),
         sources=["https://src.example/p"],
     )
 

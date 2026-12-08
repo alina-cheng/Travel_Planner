@@ -13,5 +13,6 @@ Fields that matter:
 Mix styles (hostel, guesthouse, hotel, apartment) unless the brief names one. Prices change by season: use the
 trip dates when searching and note the season in `description` if a page does not cover those dates.
 
-Sources: prefer the property's own site, then major booking pages. Mark nightly rates read from a snippet or a
-listing for other dates as `estimated`. Never invent URLs.
+Sources: prefer the property's own site (give it as `website`), then major booking pages. Give a verbatim quote
+from an opened page for each rate; a rate read from a snippet or a listing for other dates is `estimated` with a
+`basis`. Never invent URLs.

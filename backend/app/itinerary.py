@@ -8,7 +8,7 @@ import uuid
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from .checker import Travel, within_open_hours
+from .checker import WEEKDAYS, Travel, _hours_for, _parse_range, within_open_hours
 from .models import ItineraryItem, Option, Trip, TripBrief
 from .scoring import score_options
 
@@ -33,7 +33,8 @@ def _trip_days(brief: TripBrief) -> list[date]:
 
 
 def _saved_options(trip: Trip) -> list[Option]:
-    by_id = {o.id: o for o in trip.options if o.category != "lodging"}
+    hidden = set(trip.hidden)
+    by_id = {o.id: o for o in trip.options if o.category != "lodging" and o.id not in hidden}
     seen: set[str] = set()
     out: list[Option] = []
     for sid in trip.saved:
@@ -105,7 +106,9 @@ def _parse_json(text: Any) -> Any:
     return None
 
 
-def _llm_items(brief: TripBrief, saved: list[Option], days: list[date], llm: Any) -> list[ItineraryItem]:
+def _llm_items(
+    brief: TripBrief, saved: list[Option], days: list[date], llm: Any, travel: Travel | None = None
+) -> list[ItineraryItem]:
     by_id = {o.id: o for o in saved}
     day_set = set(days)
     payload = {
@@ -125,7 +128,8 @@ def _llm_items(brief: TripBrief, saved: list[Option], days: list[date], llm: Any
     }
     prompt = (
         json.dumps(payload)
-        + '\n\nReply with JSON: {"items": [{"option_id": "...", "day": "YYYY-MM-DD", "start": "HH:MM"}]}'
+        + "\n\nChoose which day each option goes on and in what order; code sets the clock times. "
+        + 'Reply with JSON: {"days": {"YYYY-MM-DD": ["option_id", "option_id"]}}'
     )
     messages = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": prompt}]
     try:
@@ -135,33 +139,59 @@ def _llm_items(brief: TripBrief, saved: list[Option], days: list[date], llm: Any
         return []
     content = reply.get("content") if isinstance(reply, dict) else None
     data = _parse_json(content)
-    raw = data.get("items") if isinstance(data, dict) else None
-    if not isinstance(raw, list):
+    raw = data.get("days") if isinstance(data, dict) else None
+    if not isinstance(raw, dict):
         return []
+    return _chain(raw, by_id, day_set, travel)
 
+
+def _chain(raw: dict, by_id: dict[str, Option], day_set: set[date], travel: Travel | None) -> list[ItineraryItem]:
+    """Turn the agent's day -> ordered option ids into timed items: each starts after the previous plus travel."""
     items: list[ItineraryItem] = []
-    for entry in raw:
-        if not isinstance(entry, dict):
-            continue
-        option = by_id.get(str(entry.get("option_id", "")))
-        if option is None:
-            continue
+    used: set[str] = set()
+    for day_text in sorted(raw):
         try:
-            day = date.fromisoformat(str(entry.get("day", "")))
-            clock = time.fromisoformat(str(entry.get("start", "")))
+            day = date.fromisoformat(str(day_text))
         except ValueError:
             continue
-        if day not in day_set:
+        ids = raw[day_text]
+        if day not in day_set or not isinstance(ids, list):
             continue
-        start = datetime.combine(day, clock)
-        items.append(ItineraryItem(
-            id=uuid.uuid4().hex[:10],
-            option_id=option.id,
-            day=day,
-            start=start,
-            end=start + timedelta(minutes=_duration(option)),
-        ))
+        cursor = datetime.combine(day, time(9, 0))
+        previous: Option | None = None
+        for oid in ids:
+            option = by_id.get(str(oid))
+            if option is None or option.id in used:
+                continue
+            minutes = _duration(option)
+            gap = travel(previous, option) if (travel is not None and previous is not None) else None
+            start = cursor + timedelta(minutes=gap or 0)
+            if option.open_hours is not None:
+                slot = _next_open_start(option, start, minutes)
+                if slot is None:
+                    continue
+                start = slot
+            end = start + timedelta(minutes=minutes)
+            if end.date() != day:
+                continue
+            used.add(option.id)
+            items.append(ItineraryItem(id=uuid.uuid4().hex[:10], option_id=option.id, day=day, start=start, end=end))
+            cursor, previous = end, option
     return sorted(items, key=lambda i: (i.start, i.end))
+
+
+def _next_open_start(option: Option, start: datetime, minutes: int) -> datetime | None:
+    """The earliest start at or after ``start`` that fits inside an opening range that day, else None."""
+    base = datetime.combine(start.date(), time(0, 0))
+    for text in _hours_for(option, WEEKDAYS[start.weekday()]):
+        parsed = _parse_range(text)
+        if parsed is None:
+            continue
+        opens, closes = parsed
+        begin = max(start, base + timedelta(minutes=opens))
+        if begin + timedelta(minutes=minutes) <= base + timedelta(minutes=closes):
+            return begin
+    return None
 
 
 def _groups(brief: TripBrief, days: list[date]) -> list[tuple[str | None, list[date], bool]]:
@@ -253,7 +283,7 @@ def draft_itinerary(trip: Trip, llm: Any = None, travel: Travel | None = None) -
     if not saved:
         return []
     if llm is not None:
-        items = _llm_items(trip.brief, saved, days, llm)
+        items = _llm_items(trip.brief, saved, days, llm, travel)
         if items:
             return _attach_travel(items, {o.id: o for o in saved}, travel)
     return _greedy(trip, saved, days, travel)

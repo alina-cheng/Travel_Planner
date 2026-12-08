@@ -1,7 +1,10 @@
 import type {
+  Advisory,
   Answer,
+  BudgetSummary,
   Category,
   CheckIssue,
+  EditResult,
   InterviewForm,
   InterviewResult,
   ItineraryItem,
@@ -75,6 +78,41 @@ export function saveItinerary(id: string, items: ItineraryItem[]): Promise<Itine
 
 export function checkItinerary(id: string, items: ItineraryItem[]): Promise<{ issues: CheckIssue[] }> {
   return request("POST", `${base(id)}/itinerary/check`, { items });
+}
+
+export function findMore(id: string, city: string, category: Category): Promise<Trip> {
+  return request(
+    "POST",
+    `${base(id)}/research/more?city=${encodeURIComponent(city)}&category=${encodeURIComponent(category)}&wait=true`,
+  );
+}
+
+export function setHidden(id: string, optionId: string, hidden: boolean): Promise<{ hidden: string[] }> {
+  return request("POST", `${base(id)}/hidden`, { option_id: optionId, hidden });
+}
+
+export function runEssentials(id: string): Promise<{ essentials: Advisory[] }> {
+  return request("POST", `${base(id)}/essentials?wait=true`);
+}
+
+export function getBudget(id: string): Promise<BudgetSummary> {
+  return request("GET", `${base(id)}/budget`);
+}
+
+export function replanDay(id: string, day: string): Promise<EditResult> {
+  return request("POST", `${base(id)}/itinerary/replan`, { day });
+}
+
+export function swapItem(id: string, itemId: string, optionId: string): Promise<EditResult> {
+  return request("POST", `${base(id)}/itinerary/swap`, { item_id: itemId, option_id: optionId });
+}
+
+export function removeItem(id: string, itemId: string): Promise<EditResult> {
+  return request("DELETE", `${base(id)}/itinerary/items/${encodeURIComponent(itemId)}`);
+}
+
+export function addItem(id: string, optionId: string, day: string): Promise<EditResult> {
+  return request("POST", `${base(id)}/itinerary/add`, { option_id: optionId, day });
 }
 
 export function eventsUrl(id: string, after: number): string {

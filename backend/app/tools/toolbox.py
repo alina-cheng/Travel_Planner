@@ -22,6 +22,7 @@ from .cache import Cache
 
 TAVILY_URL = "https://api.tavily.com/search"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
+PHOTON_URL = "https://photon.komoot.io/api/"
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving/{coords}"
 DEFAULT_USER_AGENT = "TravelPlanner/0.1 (CSE 490 course project)"
 
@@ -216,6 +217,20 @@ class Toolbox:
         return self._call("geocode", {"query": query}, lambda: self._geocode(query))
 
     def _geocode(self, query: str) -> tuple[dict, bool]:
+        try:
+            found = self._nominatim(query)
+        except Exception:
+            found = None
+        if found is None:
+            try:
+                found = self._photon(query)
+            except Exception:
+                found = None
+        if found is None:
+            return {"error": "not found"}, False
+        return found, True
+
+    def _nominatim(self, query: str) -> dict | None:
         # The lock covers waiting, timestamping and the request itself, so requests never overlap
         # closer than one second apart even when several threads call geocode at once.
         with self._nominatim_lock:
@@ -226,16 +241,34 @@ class Toolbox:
                 headers=self._headers("application/json"),
             )
         if resp.status_code >= 400:
-            return {"error": f"HTTP {resp.status_code}", "status": resp.status_code}, False
+            return None
         data = resp.json()
         if not data:
-            return {"error": "not found"}, False
+            return None
         hit = data[0]
         return {
             "lat": float(hit["lat"]),
             "lng": float(hit["lon"]),
             "display_name": str(hit.get("display_name") or ""),
-        }, True
+            "source": "nominatim",
+        }
+
+    def _photon(self, query: str) -> dict | None:
+        resp = self.http.get(
+            PHOTON_URL,
+            params={"q": query, "limit": 1},
+            headers=self._headers("application/json"),
+        )
+        if resp.status_code >= 400:
+            return None
+        features = resp.json().get("features") or []
+        if not features:
+            return None
+        feature = features[0]
+        lng, lat = feature["geometry"]["coordinates"][:2]
+        props = feature.get("properties") or {}
+        label = ", ".join(str(props[k]) for k in ("name", "city", "country") if props.get(k))
+        return {"lat": float(lat), "lng": float(lng), "display_name": label or query, "source": "photon"}
 
     # -------------------------------------------------------- travel time
 

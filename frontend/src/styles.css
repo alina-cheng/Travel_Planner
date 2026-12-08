@@ -163,6 +163,9 @@ textarea {
 .badge-confirmed {
   background: var(--green);
 }
+.badge-reported {
+  background: var(--accent);
+}
 .badge-estimated {
   background: var(--amber);
 }
@@ -311,9 +314,9 @@ textarea {
   color: var(--green);
 }
 .claim-row {
-  display: grid;
-  grid-template-columns: 7.5rem 1fr auto;
-  gap: 0.5rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 0.5rem;
   align-items: baseline;
   padding: 0.2rem 0;
   border-bottom: 1px dashed var(--border);
@@ -321,6 +324,131 @@ textarea {
 }
 .claim-label {
   color: var(--muted);
+  flex: 0 0 7.5rem;
+}
+.claim-value {
+  font-weight: 600;
+}
+.claim-quote {
+  flex-basis: 100%;
+  margin-left: 8rem;
+  font-size: 0.85rem;
+  color: #3b4754;
+  font-style: italic;
+}
+.claim-source,
+.claim-also,
+.claim-basis {
+  font-size: 0.8rem;
+}
+.claim-basis {
+  flex-basis: 100%;
+  margin-left: 8rem;
+}
+.option-actions {
+  display: flex;
+  gap: 0.3rem;
+  align-items: flex-start;
+}
+.option-card.is-muted {
+  opacity: 0.65;
+  background: #f4f5f7;
+}
+.option-card.is-hidden-option {
+  border-style: dashed;
+}
+.viability-box {
+  background: #fff4e5;
+  border: 1px solid #f1d19b;
+  color: #8a5a00;
+  border-radius: 6px;
+  padding: 0.4rem 0.7rem;
+  margin: 0.4rem 0;
+  font-size: 0.9rem;
+}
+.travel-from-lodging {
+  font-size: 0.9rem;
+  margin: 0.4rem 0 0;
+}
+.badge-quality {
+  background: #fff;
+  border: 1px solid var(--border);
+  color: var(--muted);
+}
+.badge-official {
+  color: var(--green);
+  border-color: var(--green);
+}
+.badge-third_party {
+  color: var(--amber);
+  border-color: var(--amber);
+}
+
+/* budget, essentials, brief editor */
+.budget-bar {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.5rem 0.9rem;
+  margin: 0.5rem 0 1rem;
+  background: #fafbfc;
+}
+.budget-bar p {
+  margin: 0.2rem 0;
+}
+.budget-track {
+  height: 8px;
+  border-radius: 4px;
+  background: #e5e9ef;
+  overflow: hidden;
+}
+.budget-fill {
+  height: 100%;
+  background: var(--green);
+}
+.budget-over .budget-fill {
+  background: var(--red);
+}
+.budget-unknown .budget-fill {
+  background: var(--grey);
+}
+.essentials {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.9rem;
+  margin-bottom: 1rem;
+}
+.advisory {
+  border-top: 1px solid var(--border);
+  padding: 0.4rem 0;
+}
+.advisory h4 {
+  display: flex;
+  gap: 0.4rem;
+  align-items: center;
+}
+.brief-editor {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.75rem 1rem;
+  margin: 0.75rem 0;
+}
+.brief-editor .field input[type="range"] {
+  width: 100%;
+}
+.brief-editor select,
+.itinerary-tab select {
+  font: inherit;
+  padding: 0.3rem 0.4rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: #fff;
+}
+.brief-editor input[type="time"],
+.brief-editor input[type="number"] {
+  font: inherit;
+  padding: 0.4rem 0.5rem;
+  border: 1px solid var(--border);
+  border-radius: 6px;
 }
 .gaps {
   margin-top: 0.5rem;
@@ -407,6 +535,88 @@ textarea {
   font-weight: 700;
   border: 2px solid #fff;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  font-size: 0.85rem;
+  margin: 0.3rem 0;
+}
+.legend-swatch {
+  display: inline-block;
+  width: 0.9rem;
+  height: 0.9rem;
+  border-radius: 3px;
+  vertical-align: middle;
+  margin-right: 0.25rem;
+  border: 1px solid #5b6b7d;
+}
+.timing-researched,
+.legend-swatch.timing-researched {
+  background-color: #2563eb;
+}
+.timing-estimated,
+.legend-swatch.timing-estimated {
+  background-color: #2563eb;
+  opacity: 0.75;
+}
+.timing-placeholder,
+.legend-swatch.timing-placeholder {
+  background-color: #9db8f2;
+  border: 2px dashed #1e3a8a;
+  color: #1e3a8a;
+}
+.timing-user,
+.legend-swatch.timing-user {
+  background-color: #1f8a4c;
+}
+.fc .fc-event.timing-researched {
+  background-color: #2563eb;
+  border-color: #1e40af;
+}
+.fc .fc-event.timing-estimated {
+  background-color: #2563eb;
+  border-color: #1e40af;
+  opacity: 0.8;
+}
+.fc .fc-event.timing-placeholder {
+  background-color: #7f9be0;
+  border: 2px dashed #1e3a8a;
+}
+.fc .fc-event.timing-user {
+  background-color: #1f8a4c;
+  border-color: #14653a;
+}
+.badge-sev-critical {
+  background: var(--red);
+}
+.badge-sev-warning {
+  background: var(--amber);
+}
+.badge-sev-info {
+  background: var(--accent);
+}
+.item-details {
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 0.6rem 0.9rem;
+  margin: 0.5rem 0;
+  background: #fafbfc;
+}
+.item-details .row,
+.unscheduled-item,
+.replan-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  align-items: center;
+  margin: 0.3rem 0;
+}
+.map-pin.lodging-pin span {
+  background: var(--green);
+  border-radius: 6px;
 }
 
 @media (max-width: 900px) {

@@ -73,7 +73,7 @@ describe("stale async results after unmount", () => {
     release();
     await new Promise((r) => setTimeout(r, 30));
     expect(onTripChange).not.toHaveBeenCalled();
-    expect(urls.filter((u) => u.startsWith("GET "))).toHaveLength(0);
+    expect(urls.filter((u) => u.startsWith("GET ") && !u.endsWith("/budget"))).toHaveLength(0);
   });
 
   it("ItineraryTab does not republish an old trip after a save", async () => {
@@ -88,6 +88,6 @@ describe("stale async results after unmount", () => {
     release();
     await new Promise((r) => setTimeout(r, 30));
     expect(onTripChange).not.toHaveBeenCalled();
-    expect(urls.filter((u) => u.startsWith("GET "))).toHaveLength(0);
+    expect(urls.filter((u) => u.startsWith("GET ") && !u.endsWith("/budget"))).toHaveLength(0);
   });
 });

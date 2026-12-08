@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import logging
 import re
 import threading
 import uuid
@@ -9,13 +10,19 @@ from typing import Any, Callable
 
 from pydantic import ValidationError
 
-from ..agent.hooks import CallCap, SourceLedger, enforce_sources, ledger_hook
+from ..agent.hooks import CallCap, SourceLedger, ledger_hook
 from ..agent.loop import Agent, Hooks, Tool
+from ..geo import haversine_km
 from ..models import Option, TripBrief
+from .evidence import normalize_text, short_name, verify_option
 from .planner import ResearchTask
 from .prompts import load_prompt, load_skill
+from .viability import assess_viability
+from .validator import warm_searches
 
-_CLAIM_FIELDS = ("price", "hours", "age_restriction", "accessibility", "address")
+log = logging.getLogger(__name__)
+
+_CLAIM_FIELDS = ("price", "hours", "age_restriction", "accessibility", "address", "duration")
 
 SUBMIT_PARAMETERS = {
     "type": "object",
@@ -62,6 +69,8 @@ def research(
     ledger: SourceLedger,
     on_event: Callable[[dict], None] | None = None,
     max_tool_calls: int = 12,
+    extra: str = "",
+    finalize: bool = True,
 ) -> list[Option]:
     collected: list[Option] = []
     used_ids: set[str] = set()
@@ -129,6 +138,7 @@ def research(
         dates = f"Dates in {task.city}: {task.start_date.isoformat()} to {task.end_date.isoformat()}\n"
     user = (
         f"Task: research {task.category} in {task.city}, {task.country}\n"
+        f"{extra.strip() + chr(10) if extra.strip() else ''}"
         f"Notes: {task.notes}\n"
         f"{dates}"
         f"max_options: {task.max_options}\n"
@@ -137,14 +147,143 @@ def research(
     agent.run(user)
 
     options = collected[: task.max_options]
-    result: list[Option] = []
-    for option in options:
-        if option.lat is None or option.lng is None:
-            try:
-                geo = toolbox.geocode(f"{option.name}, {task.city}, {task.country}")
-            except Exception:
-                geo = {}
-            if isinstance(geo, dict) and "error" not in geo and "lat" in geo and "lng" in geo:
-                option = option.model_copy(update={"lat": geo["lat"], "lng": geo["lng"]})
-        result.append(enforce_sources(option, ledger))
-    return result
+    if not finalize:
+        return options
+    return [locate(verify_option(option, ledger), brief, toolbox) for option in options]
+
+
+# ------------------------------------------------------------------ locating
+
+NOT_FOUND_GAP = "Location not found on the map"
+MAX_DISTANCE_KM = 100.0
+_UNIT_PREFIX = re.compile(
+    r"^\s*(?:(?:\d+\s*(?:st|nd|rd|th)?\s*(?:floor|fl\.?)|floor\s*\d+|b?\d+\s*f\b|(?:unit|suite|room|ste\.?|apt\.?)\s*[\w-]+|#\s*[\w-]+)\s*[,;\-]?\s*)+",
+    re.I,
+)
+
+
+def _query(*parts: str | None) -> str:
+    return ", ".join(p.strip() for p in parts if p and p.strip())
+
+
+def _geocode_ok(geo: Any) -> bool:
+    return isinstance(geo, dict) and "error" not in geo and "lat" in geo and "lng" in geo
+
+
+def locate(option: Option, brief: TripBrief, toolbox: Any) -> Option:
+    """Fill in coordinates from real place names; reject results far from the stop."""
+    if option.lat is not None and option.lng is not None:
+        return option
+    if NOT_FOUND_GAP in option.gaps:
+        return option  # already tried
+    stop = next((s for s in brief.stops if s.city.strip().lower() == option.city.strip().lower()), None)
+    country = stop.country if stop else ""
+    city = option.city
+
+    queries = [_query(short_name(option.name), city, country)]
+    address = (option.address.value or "").strip()
+    if address:
+        cleaned = _UNIT_PREFIX.sub("", address).strip(" ,;-")
+        if cleaned:
+            queries.append(_query(cleaned, country))
+    queries.append(_query(option.name, city, country))
+
+    centre: tuple[float, float] | None = None
+    centre_tried = False
+
+    def stop_centre() -> tuple[float, float] | None:
+        nonlocal centre, centre_tried
+        if not centre_tried:
+            centre_tried = True
+            if stop is not None and stop.lat is not None and stop.lng is not None:
+                centre = (stop.lat, stop.lng)
+            else:
+                try:
+                    geo = toolbox.geocode(_query(city, country))
+                except Exception:
+                    geo = {}
+                if _geocode_ok(geo):
+                    centre = (float(geo["lat"]), float(geo["lng"]))
+        return centre
+
+    tried: set[str] = set()
+    for query in queries:
+        if not query or query in tried:
+            continue
+        tried.add(query)
+        try:
+            geo = toolbox.geocode(query)
+        except Exception:
+            continue
+        if not _geocode_ok(geo):
+            continue
+        lat, lng = float(geo["lat"]), float(geo["lng"])
+        middle = stop_centre()
+        if middle is not None and haversine_km(lat, lng, middle[0], middle[1]) > MAX_DISTANCE_KM:
+            continue
+        return option.model_copy(update={"lat": lat, "lng": lng})
+
+    return option.model_copy(update={"gaps": [*option.gaps, NOT_FOUND_GAP]})
+
+
+# ----------------------------------------------------------- research rounds
+
+
+def _name_key(name: str) -> str:
+    return normalize_text(short_name(name))
+
+
+def research_until_viable(
+    task: ResearchTask,
+    brief: TripBrief,
+    llm: Any,
+    toolbox: Any,
+    ledger: SourceLedger,
+    min_viable: int = 3,
+    max_batches: int = 3,
+    on_event: Callable[[dict], None] | None = None,
+    known: list[Option] | None = None,
+) -> list[Option]:
+    """Run research batches until ``min_viable`` viable options exist (not counting ``known``).
+
+    Returns the new options (viable or flagged non-viable); ``known`` options are only used to avoid repeats.
+    """
+    earlier = list(known or [])
+    seen = {_name_key(o.name) for o in earlier}
+    kept: list[Option] = []
+
+    for batch in range(max(1, max_batches)):
+        extra = ""
+        so_far = earlier + kept
+        if so_far:
+            extra = "Already found (do not repeat): " + "; ".join(o.name for o in so_far)
+            problems = [f"- {o.name}: {'; '.join(o.viability)}" for o in so_far if o.viable is False and o.viability]
+            if problems:
+                extra += "\nNot viable for this trip (find options that avoid these problems):\n" + "\n".join(problems)
+        try:
+            found = research(task, brief, llm, toolbox, ledger, on_event=on_event, extra=extra, finalize=False)
+        except Exception:
+            if batch == 0:
+                raise
+            log.exception("research batch %d failed for %s %s", batch + 1, task.city, task.category)
+            break
+
+        new: list[Option] = []
+        for option in found:
+            key = _name_key(option.name)
+            if key in seen:
+                continue
+            seen.add(key)
+            option = locate(verify_option(option, ledger), brief, toolbox)
+            viable, reasons = assess_viability(option, brief)
+            new.append(option.model_copy(update={"viable": viable, "viability": reasons}))
+        kept.extend(new)
+
+        viable_count = sum(1 for o in kept if o.viable)
+        if viable_count >= min_viable or not new:
+            break
+        if batch > 0 and not any(o.viable for o in new):
+            break
+        if batch + 1 < max_batches:
+            warm_searches(new, toolbox)  # overlap the validator's cross-check searches with the next batch
+    return kept

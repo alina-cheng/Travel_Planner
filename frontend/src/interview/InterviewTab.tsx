@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { getTrip, submitInterview } from "../api";
 import { Badge, errorMessage } from "../components";
+import { BriefEditor } from "./BriefEditor";
 import type { Answer, Conflict, InterviewForm, InterviewQuestion, TabProps, TripBrief } from "../types";
 
 const FIELDS: { key: string; label: string; multiline?: boolean; type?: string; placeholder?: string }[] = [
@@ -36,6 +37,9 @@ function BriefSummary({ brief }: { brief: TripBrief }) {
     ["Budget", budget],
     ["Interests", brief.interests.join(", ")],
     ["Constraints", brief.constraints.join(", ")],
+    ["Day", brief.day_start || brief.day_end ? `${brief.day_start ?? "?"} to ${brief.day_end ?? "?"}` : ""],
+    ["Transit limit", brief.max_transit_min_per_day != null ? `${brief.max_transit_min_per_day} min per day` : ""],
+    ["Pace", brief.pace ?? ""],
   ];
   const filled = rows.filter(([, v]) => v);
   return (
@@ -107,6 +111,7 @@ export function InterviewTab({ trip, onTripChange }: TabProps) {
   const [brief, setBrief] = useState<TripBrief>(trip.brief);
   const [conflicts, setConflicts] = useState<Conflict[]>(trip.brief.conflicts);
   const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   const alive = useRef(true);
@@ -181,6 +186,22 @@ export function InterviewTab({ trip, onTripChange }: TabProps) {
         </section>
         <section>
           <BriefSummary brief={brief} />
+          {editing ? (
+            <BriefEditor
+              brief={trip.brief}
+              tripId={trip.id}
+              isAlive={() => alive.current}
+              onClose={() => setEditing(false)}
+              onSaved={(saved) => {
+                setBrief(saved.brief);
+                onTripChange(saved);
+              }}
+            />
+          ) : (
+            <button type="button" onClick={() => setEditing(true)}>
+              Edit brief
+            </button>
+          )}
         </section>
       </div>
 

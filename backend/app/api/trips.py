@@ -11,10 +11,12 @@ from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import JSONResponse, StreamingResponse
 from pydantic import BaseModel, Field
 
+from ..agent.hooks import SourceLedger
 from ..agent.llm import LLMError
 from ..agents.conflicts import detect_conflicts
+from ..agents.essentials import research_essentials
 from ..agents.interviewer import InterviewResult, interview
-from ..agents.pipeline import run_research
+from ..agents.pipeline import run_more, run_research
 from ..agents.planner import CATEGORIES
 from ..models import Answer, Trip, TripBrief
 
@@ -124,6 +126,12 @@ def post_research(request: Request, trip_id: str, category: str | None = None, w
         if trip_id in _running:
             raise HTTPException(status_code=409, detail="research is already running for this trip")
         _running.add(trip_id)
+    try:
+        trip = _get_trip(request, trip_id)  # reload now that this run owns the trip
+    except HTTPException:
+        with _running_lock:
+            _running.discard(trip_id)
+        raise
     if wait:
         try:
             return run_research(trip, deps, categories)
@@ -134,6 +142,79 @@ def post_research(request: Request, trip_id: str, category: str | None = None, w
                 _running.discard(trip_id)
     threading.Thread(target=_run_background, args=(deps, trip, categories), daemon=True).start()
     return JSONResponse({"status": "started"}, status_code=202)
+
+
+def _guarded(key: str, work, wait: bool, label: str):
+    """Run ``work()`` now (wait) or in a thread, allowing one run per key at a time."""
+    with _running_lock:
+        if key in _running:
+            raise HTTPException(status_code=409, detail=f"{label} is already running for this trip")
+        _running.add(key)
+
+    def finish() -> None:
+        with _running_lock:
+            _running.discard(key)
+
+    if wait:
+        try:
+            return work()
+        except HTTPException:
+            raise
+        except Exception as exc:
+            log.exception("%s failed", label)
+            raise HTTPException(status_code=500, detail=f"{label} failed: {exc}") from exc
+        finally:
+            finish()
+
+    def background() -> None:
+        try:
+            work()
+        except Exception:
+            log.exception("background %s failed for %s", label, key)
+        finally:
+            finish()
+
+    threading.Thread(target=background, daemon=True).start()
+    return JSONResponse({"status": "started"}, status_code=202)
+
+
+@router.post("/{trip_id}/research/more")
+def post_research_more(request: Request, trip_id: str, city: str, category: str, wait: bool = False):
+    deps = _deps(request)
+    trip = _get_trip(request, trip_id)
+    if category not in CATEGORIES:
+        raise HTTPException(status_code=422, detail=f"unknown category: {category}")
+    if not any(s.city.strip().lower() == city.strip().lower() for s in trip.brief.stops):
+        raise HTTPException(status_code=422, detail=f"{city} is not a stop of this trip")
+
+    def work():
+        # Reload under the guard so a run that just finished is not overwritten by a stale snapshot.
+        return run_more(_get_trip(request, trip_id), deps, city, category)
+
+    # Same key as ordinary research: one research run per trip at a time, so neither can erase the other's results.
+    return _guarded(trip_id, work, wait, "research")
+
+
+@router.post("/{trip_id}/essentials")
+def post_essentials(request: Request, trip_id: str, wait: bool = False):
+    deps = _deps(request)
+    trip = _get_trip(request, trip_id)
+    if not trip.brief.stops:
+        raise HTTPException(status_code=409, detail="the brief has no stops yet")
+
+    def work() -> dict:
+        found = research_essentials(trip.brief, deps.llm, deps.toolbox, SourceLedger())
+
+        def apply(fresh: Trip) -> None:
+            fresh.essentials = found
+
+        try:
+            deps.store.update(trip_id, apply)
+        except (KeyError, ValueError):
+            raise HTTPException(status_code=404, detail="trip not found") from None
+        return {"essentials": [a.model_dump(mode="json") for a in found]}
+
+    return _guarded(f"{trip_id}:essentials", work, wait, "essentials")
 
 
 @router.get("/{trip_id}/events")

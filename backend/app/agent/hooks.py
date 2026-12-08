@@ -54,6 +54,10 @@ class SourceLedger:
         with self._lock:
             return self._pages.get(normalize_url(url))
 
+    def fetched_urls(self) -> list[str]:
+        with self._lock:
+            return sorted(self._pages)
+
     def urls(self) -> list[str]:
         with self._lock:
             return sorted(set(self._pages) | set(self._seen))
@@ -92,7 +96,7 @@ def ledger_hook(ledger: SourceLedger):
     return hook
 
 
-_CLAIM_FIELDS = ("price", "hours", "age_restriction", "accessibility", "address")
+_CLAIM_FIELDS = ("price", "hours", "age_restriction", "accessibility", "address", "duration")
 
 
 def enforce_sources(option: Option, ledger: SourceLedger) -> Option:

@@ -51,6 +51,15 @@ class TripStore:
                 if tmp.exists():
                     tmp.unlink()
 
+    def update(self, trip_id: str, mutate) -> Trip:
+        """Atomically read the stored trip, apply ``mutate(trip)`` and save it, so concurrent writers
+        of different fields do not overwrite each other. Returns the saved trip."""
+        with self._lock:
+            trip = self.get(trip_id)
+            mutate(trip)
+            self.save(trip)
+            return trip
+
     def list(self) -> list[Trip]:
         with self._lock:
             if not self.root.is_dir():

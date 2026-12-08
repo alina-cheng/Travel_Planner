@@ -1,12 +1,36 @@
 // TypeScript mirrors of backend/app/models.py. Dates are ISO strings.
 
-export type Status = "confirmed" | "estimated" | "unverified";
+export type Status = "confirmed" | "reported" | "estimated" | "unverified";
 export type Category = "lodging" | "activities" | "food" | "transport";
+export type SourceQuality = "official" | "third_party";
 
+// Fields added after M5 are optional: older trips and the M5 fixtures lack them.
 export interface Claim {
   value: string | null;
   status: Status;
   source_url: string | null;
+  quote?: string | null;
+  basis?: string | null;
+  source_quality?: SourceQuality | null;
+  corroborated_by?: string[];
+}
+
+export interface TravelFromLodging {
+  from_option_id: string;
+  from_name: string;
+  minutes: number;
+  km?: number | null;
+  mode: string;
+  source: string;
+  status?: string;
+}
+
+export interface Advisory {
+  country: string;
+  topic: string;
+  title: string;
+  severity: "info" | "warning" | "critical" | string;
+  detail: Claim;
 }
 
 export interface Option {
@@ -32,6 +56,12 @@ export interface Option {
   fit_score: number | null;
   fit_breakdown: Record<string, number>;
   gaps: string[];
+  website?: string | null;
+  duration?: Claim | null;
+  departures?: string[];
+  viable?: boolean | null;
+  viability?: string[];
+  travel_from_lodging?: TravelFromLodging | null;
 }
 
 export interface Traveler {
@@ -92,7 +122,13 @@ export interface TripBrief {
   priorities: Priorities;
   conflicts: Conflict[];
   open_questions: string[];
+  day_start?: string | null;
+  day_end?: string | null;
+  max_transit_min_per_day?: number | null;
+  pace?: Pace | null;
 }
+
+export type Pace = "relaxed" | "moderate" | "packed";
 
 export interface InterviewResult {
   brief: TripBrief;
@@ -110,12 +146,55 @@ export interface ItineraryItem {
   travel_from_prev_min: number | null;
   locked: boolean;
   note: string;
+  timing?: Timing;
+  timing_notes?: string[];
 }
+
+export type Timing = "researched" | "estimated" | "placeholder" | "user";
 
 export interface CheckIssue {
   item_id: string | null;
-  kind: "overlap" | "closed" | "travel" | "overload" | "outside_trip";
+  kind:
+    | "overlap"
+    | "closed"
+    | "travel"
+    | "overload"
+    | "outside_trip"
+    | "day_window"
+    | "transit_limit"
+    | "age"
+    | "access"
+    | "over_budget";
   message: string;
+}
+
+export interface Unscheduled {
+  option_id: string;
+  reason: string;
+}
+
+export interface BudgetLine {
+  option_id: string;
+  name?: string;
+  usd?: number | null;
+  [key: string]: unknown;
+}
+
+export interface BudgetSummary {
+  total_usd: number;
+  budget_usd?: number | null;
+  status?: "within" | "over" | "unknown" | string;
+  status_label?: string;
+  lines?: BudgetLine[];
+  unknown?: string[];
+  fx_source?: string;
+}
+
+export interface EditResult {
+  items: ItineraryItem[];
+  issues: CheckIssue[];
+  unscheduled?: Unscheduled[];
+  budget?: BudgetSummary | null;
 }
 
 export interface Trip {
@@ -130,6 +209,9 @@ export interface Trip {
   saved: string[];
   itinerary: ItineraryItem[];
   issues: CheckIssue[];
+  hidden?: string[];
+  essentials?: Advisory[];
+  unscheduled?: Unscheduled[];
 }
 
 export interface TripSummary {
@@ -141,6 +223,8 @@ export interface TripSummary {
 export interface ItineraryResult {
   items: ItineraryItem[];
   issues: CheckIssue[];
+  unscheduled?: Unscheduled[];
+  budget?: BudgetSummary | null;
 }
 
 export type InterviewForm = Record<string, string>;

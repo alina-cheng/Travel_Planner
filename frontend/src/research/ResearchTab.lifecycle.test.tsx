@@ -55,7 +55,7 @@ describe("ResearchTab lifecycle", () => {
     expect(created).toHaveLength(0);
     expect(setIntervalSpy.mock.calls.filter((c) => c[1] === 2000)).toHaveLength(0);
     expect(onTripChange).not.toHaveBeenCalled();
-    expect(urls.some((u) => u.startsWith("GET /api/trips/t1") && !u.includes("/events"))).toBe(false);
+    expect(urls.some((u) => u.startsWith("GET /api/trips/t1") && !u.includes("/events") && !u.endsWith("/budget"))).toBe(false);
     setIntervalSpy.mockRestore();
   });
 });

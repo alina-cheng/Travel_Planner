@@ -13,7 +13,8 @@ You receive JSON with: `form` (what the traveller typed), `answers` (answers to 
 2. Probe for what is missing or vague. Check, in this order of importance:
    - dates (start and end) and how many nights at each stop
    - budget: the amount, the currency, per person or total, and what it covers (flights? lodging? activities?)
-   - travellers: how many, and each one's age
+   - travellers: how many, each one's age, and their nationality or passports (entry and visa rules depend on
+     it); ask the nationality when it is not known
    - mobility, dietary, allergy and medical needs (ask how severe an allergy is)
    - must-dos and must-avoids, interests
    - pace (relaxed, balanced or packed) and lodging style (hostel, hotel, apartment, resort)
