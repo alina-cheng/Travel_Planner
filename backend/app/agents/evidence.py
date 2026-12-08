@@ -156,6 +156,90 @@ def _quote_failure(claim: Claim, ledger: SourceLedger) -> str | None:
     return None
 
 
+MAX_RUN_WORDS = 60
+MAX_QUOTE_CHARS = 300
+CONTEXT_WORDS = 10
+_SENTENCE_END = (".", "!", "?", "\u3002")
+
+
+def _ends_sentence(token: str) -> bool:
+    return token.endswith(_SENTENCE_END)
+
+
+def repair_quote(claim: Claim, page_text: str | None) -> str | None:
+    """Find the page passage a reworded quote was meant to copy; None when nothing on the page qualifies.
+
+    The passage is the shortest run of consecutive page words (at most 60 words and 300 characters) that
+    supports the value by the usual rule (``_supported``) and contains a majority of the quote's key words
+    (or every number in the quote when it has no key words). It is widened to its sentence, or, when that is
+    over 300 characters, to up to 10 words of context on each side. The result is page text, so it passes the
+    exact-quote check."""
+    tokens = (page_text or "").split()
+    value = normalize_text(claim.value)
+    quote = normalize_text(claim.quote)
+    if not tokens or not value or not quote:
+        return None
+    quote_words = set(_WORD_RE.findall(quote))
+    quote_numbers = set(numbers_in(quote))
+    if not quote_words and not quote_numbers:
+        return None
+    need_words = len(quote_words) // 2 + 1 if quote_words else 0
+    value_numbers = set(numbers_in(value))
+
+    norm = [normalize_text(t) for t in tokens]
+    token_words = [set(_WORD_RE.findall(n)) for n in norm]
+    token_numbers = [set(numbers_in(n)) for n in norm]
+
+    best: tuple[int, int] | None = None
+    for start in range(len(tokens)):
+        have_words: set[str] = set()
+        have_numbers: set[str] = set()
+        chars = -1
+        for end in range(start, min(len(tokens), start + MAX_RUN_WORDS)):
+            if best is not None and end - start + 1 >= best[1] - best[0]:
+                break  # cannot beat the shortest run found so far
+            chars += len(tokens[end]) + 1
+            if chars > MAX_QUOTE_CHARS:
+                break
+            have_words |= token_words[end]
+            have_numbers |= token_numbers[end]
+            if not value_numbers <= have_numbers:
+                continue
+            if quote_words:
+                if len(quote_words & have_words) < need_words:
+                    continue
+            elif not quote_numbers <= have_numbers:
+                continue
+            if _supported(value, " ".join(norm[start:end + 1])):
+                best = (start, end + 1)
+                break
+    if best is None:
+        return None
+
+    left, right = best
+    sentence_left = left
+    while sentence_left > 0 and not _ends_sentence(tokens[sentence_left - 1]):
+        sentence_left -= 1
+    sentence_right = right
+    while sentence_right < len(tokens) and not _ends_sentence(tokens[sentence_right - 1]):
+        sentence_right += 1
+    sentence = " ".join(tokens[sentence_left:sentence_right])
+    if len(sentence) <= MAX_QUOTE_CHARS:
+        return sentence
+    lo, hi = left, right
+    while True:
+        grown = False
+        if lo > sentence_left and len(" ".join(tokens[lo - 1:hi])) <= MAX_QUOTE_CHARS and left - lo < CONTEXT_WORDS:
+            lo -= 1
+            grown = True
+        if hi < sentence_right and len(" ".join(tokens[lo:hi + 1])) <= MAX_QUOTE_CHARS and hi - right < CONTEXT_WORDS:
+            hi += 1
+            grown = True
+        if not grown:
+            break
+    return " ".join(tokens[lo:hi])
+
+
 def _corroborators(claim: Claim, option: Option, ledger: SourceLedger) -> list[str]:
     kept: list[str] = []
     used = {registrable_domain(claim.source_url)}
@@ -180,6 +264,13 @@ def verify_claim(name: str, claim: Claim, option: Option, ledger: SourceLedger) 
 
     if claim.quote and claim.source_url:
         reason = _quote_failure(claim, ledger)
+        if reason == "quote not found on the page":
+            # The model often reorders or rewords a quote. Use the passage it was quoting, taken from the page.
+            repaired = repair_quote(claim, ledger.page_text(claim.source_url))
+            if repaired is not None:
+                candidate = claim.model_copy(update={"quote": repaired})
+                if _quote_failure(candidate, ledger) is None:
+                    claim, reason = candidate, None
         if reason is not None:
             fixed = claim.model_copy(update={"status": "unverified", "source_quality": None, "corroborated_by": []})
             return fixed, [f"{name.replace('_', ' ')}: {reason}; shown as unverified"]

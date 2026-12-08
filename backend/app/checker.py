@@ -1,4 +1,5 @@
-"""Deterministic schedule checker (no LLM): overlaps, opening hours, travel gaps, overload."""
+"""Deterministic schedule checker (no LLM): overlaps, opening hours, travel gaps, overload, day window,
+daily transit, age and access."""
 
 from __future__ import annotations
 
@@ -8,8 +9,10 @@ from collections import defaultdict
 from datetime import datetime
 from typing import Callable
 
+from .agents.viability import minimum_age
 from .geo import haversine_km
 from .models import CheckIssue, ItineraryItem, Option, TripBrief
+from .scoring import ACCESS_NEGATIVE, _needs_accessibility
 
 WEEKDAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
 MAX_DAY_MINUTES = 600
@@ -84,6 +87,95 @@ def _item_issues(item: ItineraryItem, options: dict[str, Option], brief: TripBri
     return issues
 
 
+def _clock(text: str | None) -> int | None:
+    try:
+        h, m = (text or "").strip().split(":")
+        return int(h) * 60 + int(m)
+    except ValueError:
+        return None
+
+
+def _day_window_issues(item: ItineraryItem, options: dict[str, Option], brief: TripBrief) -> list[CheckIssue]:
+    name = options[item.option_id].name if item.option_id in options else item.option_id
+    issues: list[CheckIssue] = []
+    day_start, day_end = _clock(brief.day_start), _clock(brief.day_end)
+    if day_start is not None and _minutes_of_day(item.start) < day_start:
+        issues.append(CheckIssue(
+            item_id=item.id, kind="day_window",
+            message=f"{name} starts at {item.start.strftime('%H:%M')}, before your day starts at {brief.day_start}",
+        ))
+    ends_late = item.end.date() != item.day or (day_end is not None and _minutes_of_day(item.end) > day_end)
+    if day_end is not None and ends_late:
+        issues.append(CheckIssue(
+            item_id=item.id, kind="day_window",
+            message=f"{name} ends at {item.end.strftime('%H:%M')}, after your day ends at {brief.day_end}",
+        ))
+    return issues
+
+
+def _age_issues(item: ItineraryItem, options: dict[str, Option], brief: TripBrief) -> list[CheckIssue]:
+    option = options.get(item.option_id)
+    ages = [t.age for t in brief.travelers if t.age is not None]
+    if option is None or not ages:
+        return []
+    needed = minimum_age(option.age_restriction.value)
+    if needed is None or min(ages) >= needed:
+        return []
+    return [CheckIssue(
+        item_id=item.id, kind="age",
+        message=f"{option.name} has a minimum age of {needed}; the youngest traveller is {min(ages)}",
+    )]
+
+
+def _access_issues(item: ItineraryItem, options: dict[str, Option], brief: TripBrief) -> list[CheckIssue]:
+    option = options.get(item.option_id)
+    if option is None or not _needs_accessibility(brief):
+        return []
+    value = (option.accessibility.value or "").lower()
+    if not value or not any(neg in value for neg in ACCESS_NEGATIVE):
+        return []
+    return [CheckIssue(
+        item_id=item.id, kind="access",
+        message=f"{option.name} is not step-free ({option.accessibility.value}) and the party needs step-free access",
+    )]
+
+
+def _needed_minutes(a: Option, b: Option, travel: Travel | None) -> int | None:
+    needed = travel(a, b) if travel is not None else None
+    return needed if needed is not None else _haversine_minutes(a, b)
+
+
+def _transit_issues(
+    day,
+    day_items: list[ItineraryItem],
+    options: dict[str, Option],
+    brief: TripBrief,
+    travel: Travel | None,
+    lodging: dict[str, Option] | None,
+) -> list[CheckIssue]:
+    limit = brief.max_transit_min_per_day
+    if limit is None or not day_items:
+        return []
+    total = 0
+    places = [options.get(i.option_id) for i in day_items]
+    for a, b in zip(places, places[1:]):
+        if a is not None and b is not None:
+            total += _needed_minutes(a, b, travel) or 0
+    if lodging:
+        homes = {k.strip().lower(): v for k, v in lodging.items()}
+        first, last = places[0], places[-1]
+        for place, leg in ((first, "from"), (last, "to")):
+            home = homes.get(place.city.strip().lower()) if place is not None else None
+            if place is not None and home is not None:
+                total += (_needed_minutes(home, place, travel) if leg == "from" else _needed_minutes(place, home, travel)) or 0
+    if total <= limit:
+        return []
+    return [CheckIssue(
+        item_id=None, kind="transit_limit",
+        message=f"{day.isoformat()} has about {total} min of travel, over your limit of {limit} min a day",
+    )]
+
+
 def _overlap_issues(day_items: list[ItineraryItem], options: dict[str, Option]) -> list[CheckIssue]:
     issues: list[CheckIssue] = []
     for i, a in enumerate(day_items):
@@ -135,15 +227,22 @@ def check_itinerary(
     options: dict[str, Option],
     brief: TripBrief,
     travel: Travel | None = None,
+    lodging: dict[str, Option] | None = None,
 ) -> list[CheckIssue]:
+    """All rule breaks in the schedule. ``lodging`` ({city: Option}) adds the legs from and back to the lodging
+    to the daily transit total."""
     issues: list[CheckIssue] = []
     by_day: dict = defaultdict(list)
     for item in items:
         issues.extend(_item_issues(item, options, brief))
+        issues.extend(_day_window_issues(item, options, brief))
+        issues.extend(_age_issues(item, options, brief))
+        issues.extend(_access_issues(item, options, brief))
         by_day[item.day].append(item)
     for day in sorted(by_day):
         day_items = sorted(by_day[day], key=lambda i: (i.start, i.end))
         issues.extend(_overlap_issues(day_items, options))
         issues.extend(_travel_issues(day_items, options, travel))
         issues.extend(_overload_issues(day, day_items))
+        issues.extend(_transit_issues(day, day_items, options, brief, travel, lodging))
     return issues

@@ -1,4 +1,7 @@
-"""Regression: subsequent-stop transport is fixed at 08:00 on the stop's first day, or omitted."""
+"""Transport to a later stop goes on the stop's first day, chained like everything else (M4c: no fixed 08:00 slot).
+
+Updated for M4c: M4 fixed it at 08:00 or dropped it; now it starts at the day start (or its opening time or
+researched departure) and is never silently omitted."""
 
 from datetime import date
 
@@ -34,9 +37,9 @@ def _trip(store, options, saved):
     return trip
 
 
-LYON_TRAIN_CLOSED_AT_8 = _opt(
-    "train_closed", city="Lyon", category="transport", name="Train closed",
-    open_hours={"wed": ["09:00-18:00"]},
+LYON_TRAIN_LATE = _opt(
+    "train_late", city="Lyon", category="transport", name="Train late",
+    open_hours={"wed": ["10:00-18:00"]},
 )
 LYON_TRAIN_A = _opt("train_a", city="Lyon", category="transport", name="Train A")
 LYON_TRAIN_B = _opt("train_b", city="Lyon", category="transport", name="Train B")
@@ -48,23 +51,23 @@ def _transport_items(items):
     return [i for i in items if i.option_id.startswith("train_")]
 
 
-def test_unavailable_0800_transport_is_omitted_not_moved_to_activity_slots(tmp_path):
-    trip = _trip(TripStore(tmp_path), [PARIS_MUSEUM, LYON_TRAIN_CLOSED_AT_8, LYON_MUSEUM], ["louvre", "train_closed", "museum"])
+def test_transport_that_opens_late_starts_at_its_opening_time(tmp_path):
+    trip = _trip(TripStore(tmp_path), [PARIS_MUSEUM, LYON_TRAIN_LATE, LYON_MUSEUM], ["louvre", "train_late", "museum"])
     items = draft_itinerary(trip, llm=None, travel=None)
-    assert _transport_items(items) == []
-    # the Lyon activity is still scheduled, and nothing is closed or outside the trip
-    assert any(i.option_id == "museum" for i in items)
+    transports = _transport_items(items)
+    assert [(i.day, i.start.strftime("%H:%M")) for i in transports] == [(date(2027, 6, 16), "10:00")]  # opens at 10:00 on Wednesday
+    assert any(i.option_id == "museum" for i in items)  # the Lyon activity is still scheduled
     issues = check_itinerary(items, {o.id: o for o in trip.options}, trip.brief)
     assert [i for i in issues if i.kind in {"overlap", "closed", "outside_trip"}] == []
 
 
-def test_competing_transport_keeps_fixed_time_and_day(tmp_path):
+def test_competing_transport_is_chained_back_to_back_on_the_first_day(tmp_path):
     trip = _trip(TripStore(tmp_path), [PARIS_MUSEUM, LYON_TRAIN_A, LYON_TRAIN_B, LYON_MUSEUM], ["louvre", "train_a", "train_b", "museum"])
     items = draft_itinerary(trip, llm=None, travel=None)
-    transports = _transport_items(items)
-    # only one of the two competing transports fits at 08:00 on the first Lyon day (16 June)
-    assert len(transports) == 1
-    assert transports[0].day == date(2027, 6, 16)
-    assert transports[0].start.strftime("%H:%M") == "08:00"
+    transports = sorted(_transport_items(items), key=lambda i: i.start)
+    assert [t.option_id for t in transports] == ["train_a", "train_b"]
+    assert all(t.day == date(2027, 6, 16) for t in transports)
+    assert transports[0].start.strftime("%H:%M") == "09:00"  # the day start, a labelled placeholder: no day window given
+    assert transports[0].timing == "placeholder" and transports[0].end <= transports[1].start
     issues = check_itinerary(items, {o.id: o for o in trip.options}, trip.brief)
     assert [i for i in issues if i.kind in {"overlap", "closed", "outside_trip"}] == []

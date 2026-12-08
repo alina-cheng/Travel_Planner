@@ -58,6 +58,8 @@ class Agent:
         max_tool_calls: int = 20,
         max_rounds: int = 30,
         on_event: Callable[[dict], None] | None = None,
+        uncapped: tuple[str, ...] = (),
+        finish_check: Callable[[], str | None] | None = None,
     ):
         self.name = name
         self.system_prompt = system_prompt
@@ -67,6 +69,8 @@ class Agent:
         self.max_tool_calls = max_tool_calls
         self.max_rounds = max_rounds
         self.on_event = on_event
+        self.uncapped = frozenset(uncapped)  # tools that are never counted or refused by max_tool_calls
+        self.finish_check = finish_check  # returns a nudge message when the agent stops without finishing its job
 
     def _emit(self, **event: Any) -> None:
         if self.on_event:
@@ -95,6 +99,7 @@ class Agent:
         schemas = [t.schema() for t in self.tools.values()] or None
         executed = 0
         cap_hit = False
+        nudged = False
         stopped = "max_rounds"
         text = ""
         self._emit(type="agent_start", input=user)
@@ -105,6 +110,16 @@ class Agent:
             calls = reply.get("tool_calls") or []
             if not calls:
                 text = reply.get("content") or ""
+                if self.finish_check is not None and not nudged:
+                    try:
+                        nudge = self.finish_check()
+                    except Exception:
+                        log.exception("finish check failed")
+                        nudge = None
+                    if nudge:
+                        nudged = True  # at most one nudge per run
+                        messages.append({"role": "user", "content": nudge})
+                        continue
                 stopped = "done"
                 break
             if cap_hit:
@@ -133,11 +148,12 @@ class Agent:
                     elif self.tools.get(name) is None:
                         content = f"Error: unknown tool {name!r}"
                         result, ok = content, False
-                    elif executed >= self.max_tool_calls:
+                    elif name not in self.uncapped and executed >= self.max_tool_calls:
                         content, result, refused, ok = CAP_MESSAGE, CAP_MESSAGE, True, False
                         cap_hit = True
                     else:
-                        executed += 1  # only registered tools whose fn is invoked count
+                        if name not in self.uncapped:
+                            executed += 1  # only registered tools whose fn is invoked count
                         try:
                             result = self.tools[name].fn(**args)
                             content = _to_content(result)

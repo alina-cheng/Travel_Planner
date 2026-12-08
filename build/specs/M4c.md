@@ -10,6 +10,63 @@ with its reason.
 
 ## Sub-steps (run the M1–M4c acceptance tests after each)
 
+### 0. Carry-over fixes from the live check after M4b
+A live run (haiku + Tavily, Tokyo) showed three defects in approved M4b code. Fix them first, each with
+offline unit tests in `tests/unit/test_m4c_step0.py` (FakeLLM and fake toolboxes only; no network). The
+evidence status rules (confirmed / reported / estimated / unverified) do not change.
+
+**0a. Reworded quotes — `backend/app/agents/evidence.py`.** The model often reorders or adds words to a
+quote (live example: value "Adult ¥1,000 (about $6.26)", quote "Adult $6.26 (¥1,000), ages 19 and over",
+page text "Ghibli Museum, Mitaka $6.26 (¥1,000) for ages 19 and over, down to $0.63 (¥100) at ages 4 to 6").
+When the page was opened and the quote meets the minimum length but is not a substring of the page:
+- Search the page text (whitespace collapsed) for the shortest run of consecutive words, at most 60 words,
+  that (1) supports the value by the existing `_supported` rule (every number in the value; with no
+  numbers, at least half its key words), and (2) contains a majority (more than half) of the quote's
+  key words (`_WORD_RE`), or every number in the quote when it has no key words. Rule (2) keeps the match on the
+  passage the model was quoting, and a quote that adds a claim the page lacks ("at the door") stays unverified.
+- Widen that run to the enclosing sentence (`.`, `!`, `?`, `。` or the text edge), capped at 300 characters
+  (when over the cap, keep the run plus up to 10 words of context on each side).
+- Replace the claim's `quote` with that exact page text. Then apply the usual source-quality and
+  corroboration rules. If nothing qualifies, it stays "quote not found on the page".
+- This applies everywhere `verify_claim` is used (option fields and essentials). Tests:
+  - the Ghibli example becomes `reported`, and its new quote is a substring of the page;
+  - a quote whose words are not on the page stays unverified;
+  - a value number absent from the page stays unverified;
+  - the 300-character cap holds;
+  - exact quotes behave as before.
+
+**0b. Official sites — `backend/app/prompts/researcher.md` (prompt only).** For each place, search
+"<name> official site" and open the place's own site before third-party pages. Set `website` to that site,
+and quote facts from it when it states them. Use the third-party pages only to fill what the official site
+lacks, or to corroborate. Leave `website` empty when no official site exists; never guess it. No
+deterministic website inference: a look-alike domain (e.g. a fan site named after the place) would be
+promoted to "official" and make facts "confirmed" wrongly.
+
+**0c. Essentials came back empty with no error — `essentials.py`, `researcher.py`, `agent/loop.py`.**
+The live trace was not kept. These are the code paths that can return nothing silently; close each:
+- **Submit tools never hit the tool cap.** `max_tool_calls` (12) equals the search + fetch caps (6 + 6),
+  and the submit call counts too, so an agent that uses its whole research budget is refused when it
+  submits. Add `Agent(..., uncapped=())`: tool names in it are not counted or refused by
+  `max_tool_calls`. Pass `uncapped=("submit_essentials",)` and `("submit_options",)`. Test: 6 searches,
+  6 fetches, then a submit is accepted.
+- **One nudge when nothing was submitted.** Add `Agent(..., finish_check=None)`: a callable returning a
+  message or None. When the model replies without tool calls and `finish_check()` returns a message, append it
+  as a user message and continue, at most once per run. The researcher and essentials agents use it: "You have
+  not submitted any <options|advisories>. Call submit_<...> now with what you found; mark unbacked facts
+  estimated with a basis." Test: an agent that answers in text first, then submits after the nudge, yields
+  its items. An agent that never submits makes exactly one extra model call.
+- **Accept a JSON-encoded array.** If the `advisories` / `options` argument is a string that parses to a
+  list, use the parsed list. Test it.
+- **Make an empty result visible.** When a country yields no advisories, because of an exception or
+  because nothing was accepted, `research_essentials` returns one Advisory for it:
+  - `topic="other"`, `severity="warning"`;
+  - `title="Essentials not found for <country>"`;
+  - `detail` is an unverified claim saying the research found nothing and to check the government travel
+    advice;
+  - `gaps` holds the reason (the exception type and message, or "the agent submitted no advisories
+    (stopped: <reason>)").
+  Log it at WARNING. Tests cover both causes.
+
 ### 1. Contract changes — `backend/app/models.py`
 - `TripBrief` gains `day_start: str | None` ("HH:MM"), `day_end: str | None` (back at the lodging by),
   `max_transit_min_per_day: int | None`, `pace: Literal["relaxed", "moderate", "packed"] | None`.

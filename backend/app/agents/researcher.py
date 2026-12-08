@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 import re
 import threading
@@ -37,6 +38,12 @@ SUBMIT_PARAMETERS = {
 }
 
 
+NUDGE = (
+    "You have not submitted any options. Call submit_options now with what you found; "
+    "mark facts that no page backs as estimated with a basis."
+)
+
+
 def _slug(text: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", text.lower()).strip("-") or "x"
 
@@ -51,6 +58,18 @@ def _coerce(raw: dict) -> dict:
         elif not isinstance(value, dict):
             data[name] = {"value": str(value), "status": "unverified"}
     return data
+
+
+def as_list(value: Any) -> Any:
+    """A JSON-encoded array (a string some models send instead of a list) becomes the list; anything else is unchanged."""
+    if isinstance(value, str):
+        try:
+            parsed = json.loads(value)
+        except ValueError:
+            return value
+        if isinstance(parsed, list):
+            return parsed
+    return value
 
 
 def _first_line(exc: ValidationError) -> str:
@@ -77,6 +96,7 @@ def research(
     lock = threading.Lock()
 
     def submit_options(options: list) -> dict:
+        options = as_list(options)
         if not isinstance(options, list):
             return {"accepted": 0, "errors": ["options must be a list of objects"]}
         errors: list[str] = []
@@ -131,6 +151,8 @@ def research(
         hooks=hooks,
         max_tool_calls=max_tool_calls,
         on_event=on_event,
+        uncapped=("submit_options",),
+        finish_check=lambda: None if collected else NUDGE,
     )
 
     dates = ""

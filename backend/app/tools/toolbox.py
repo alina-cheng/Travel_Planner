@@ -23,6 +23,7 @@ from .cache import Cache
 TAVILY_URL = "https://api.tavily.com/search"
 NOMINATIM_URL = "https://nominatim.openstreetmap.org/search"
 PHOTON_URL = "https://photon.komoot.io/api/"
+FRANKFURTER_URL = "https://api.frankfurter.app/latest"
 OSRM_URL = "https://router.project-osrm.org/route/v1/driving/{coords}"
 DEFAULT_USER_AGENT = "TravelPlanner/0.1 (CSE 490 course project)"
 
@@ -324,6 +325,33 @@ class Toolbox:
             "source": "haversine",
             "status": "estimated",
         }
+
+    # ------------------------------------------------------------ exchange
+
+    def fx_rate(self, base: str, quote: str = "USD") -> dict:
+        """Exchange rate base -> quote from the European Central Bank's reference rates (frankfurter.app).
+
+        Returns {"rate", "date", "source"} or {"error"}; successful answers are cached."""
+        base, quote = str(base or "").strip().upper(), str(quote or "").strip().upper()
+        if not base or not quote:
+            return {"error": "base and quote currencies are required"}
+        if base == quote:
+            return {"rate": 1.0, "date": None, "source": "same currency"}
+        return self._call("fx_rate", {"base": base, "quote": quote}, lambda: self._fx(base, quote))
+
+    def _fx(self, base: str, quote: str) -> tuple[dict, bool]:
+        resp = self.http.get(
+            FRANKFURTER_URL,
+            params={"from": base, "to": quote},
+            headers=self._headers("application/json"),
+        )
+        if resp.status_code >= 400:
+            return {"error": f"HTTP {resp.status_code}", "status": resp.status_code}, False
+        data = resp.json()
+        rate = (data.get("rates") or {}).get(quote)
+        if not isinstance(rate, (int, float)) or rate <= 0:
+            return {"error": f"no {base} to {quote} rate"}, False
+        return {"rate": float(rate), "date": data.get("date"), "source": "frankfurter.app (European Central Bank rates)"}, True
 
     # ---------------------------------------------------------- agent tools
 

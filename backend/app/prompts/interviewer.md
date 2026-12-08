@@ -17,7 +17,10 @@ You receive JSON with: `form` (what the traveller typed), `answers` (answers to 
      it); ask the nationality when it is not known
    - mobility, dietary, allergy and medical needs (ask how severe an allergy is)
    - must-dos and must-avoids, interests
-   - pace (relaxed, balanced or packed) and lodging style (hostel, hotel, apartment, resort)
+   - daily rhythm: when the day should start (`day_start`, "HH:MM"), when they want to be back at the lodging
+     (`day_end`, "HH:MM"), the most time they accept in transit per day (`max_transit_min_per_day`, minutes), and
+     the pace (`pace`: relaxed, moderate or packed); the itinerary is timed from these, so ask when they are missing
+   - lodging style (hostel, hotel, apartment, resort)
 3. Look for conflicts: dates that do not fit the number of stops, stops in different countries (flights needed),
    a budget too small for the trip, minors travelling without an adult, an activity the party cannot do
    (age limits, mobility), seasons or closures. Report each as a conflict with a `severity` of `info`, `warning`
@@ -34,6 +37,7 @@ Reply with ONLY one JSON object, no prose and no code fences:
 {"brief": {"travelers": [{"age": 18, "notes": ""}], "origin": "", "stops": [{"city": "", "country": "", "nights": null}],
   "start_date": "YYYY-MM-DD", "end_date": "YYYY-MM-DD",
   "budget": {"amount": null, "currency": "USD", "scope": "per_person|total", "excludes": ""},
+  "day_start": null, "day_end": null, "max_transit_min_per_day": null, "pace": null,
   "interests": [], "constraints": [], "priorities": {"budget": 0.5, "interests": 0.5, "accessibility": 0.5, "proximity": 0.5},
   "conflicts": [], "open_questions": []},
  "questions": [{"id": "budget", "question": "", "why": "", "choices": [], "allow_free_text": true}],

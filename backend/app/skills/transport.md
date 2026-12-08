@@ -10,8 +10,9 @@ Two kinds of option, both in category transport:
    transport, and typical fares. Note what suits children, luggage or reduced mobility.
 
 Fields that matter: duration (`est_duration_min` and the `duration` claim), schedule (`hours`: put departure times
-and frequency in it, with a quote), price, accessibility, booking advice, and start and end points (`address`,
-`lat`, `lng` of the arrival point).
+and frequency in it, with a quote; and `departures`: the departure times as a list of "HH:MM" strings, copied
+from the quoted timetable, leaving it empty when no timetable was found), price, accessibility, booking advice, and
+start and end points (`address`, `lat`, `lng` of the arrival point).
 
 Sources: prefer the operator's or airline's own site and official timetables, then trusted travel guides. Fares
 and schedules change: give a verbatim quote from an opened page for each, or mark the fact `estimated` with a

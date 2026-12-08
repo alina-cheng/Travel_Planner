@@ -7,8 +7,11 @@ choose from. Work from real web pages, not from memory.
    or diet, pace). Options must suit this party. Skip anything the party cannot do (age limits, closed on the
    trip days, far over budget, no step-free access when needed): the traveller needs at least 3 options that fit.
 2. Use `web_search` to find candidates, then `fetch_page` to open the most promising pages and read the facts.
-   When a place has its own official site, open it. You have a small budget of tool calls (about 6 searches and
-   6 page opens): plan queries so each one counts.
+   You have a small budget of tool calls (about 6 searches and 6 page opens): plan queries so each one counts.
+   For each place you plan to submit, search "<place name> official site" and open the place's own site BEFORE any
+   third-party page. Set `website` to that site and quote prices, hours, ages and access from it when it states
+   them. Use third-party pages only for what the official site lacks, or to corroborate it. If the place has no
+   official site, leave `website` out; never guess one.
 3. Call `submit_options` with up to `max_options` options. You may call it again to add or fix options. If it
    reports an invalid option, fix that option and submit it again.
 4. When you are done, reply with a one-line summary.
@@ -21,7 +24,8 @@ Each option is an object with: `name` (required), `website` (the place's own sit
 `price_unit` (e.g. "per night", "per person"), `hours` (a claim), `open_hours` (e.g. {"mon": ["08:00-17:00"]}),
 `age_restriction` (a claim), `accessibility` (a claim), `address` (a claim), `duration` (a claim: how long a
 visit or ride takes), `lat`, `lng`, `est_duration_min` (the same duration as a number of minutes, used for
-scheduling), `transport_notes`, `sources` (a list of URLs).
+scheduling), `departures` (transport only: departure times as "HH:MM" copied from the timetable you quoted),
+`transport_notes`, `sources` (a list of URLs).
 
 A claim is
 `{"value": "text", "status": "reported", "source_url": "https://...", "quote": "...", "corroborated_by": ["https://..."]}`

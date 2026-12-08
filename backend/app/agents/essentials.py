@@ -15,9 +15,10 @@ from pydantic import ValidationError
 
 from ..agent.hooks import CallCap, SourceLedger, ledger_hook
 from ..agent.loop import Agent, Hooks, Tool
-from ..models import Advisory, Option, TripBrief
+from ..models import Advisory, Claim, Option, TripBrief
 from .evidence import verify_claim
 from .prompts import load_prompt
+from .researcher import as_list
 
 log = logging.getLogger(__name__)
 
@@ -46,6 +47,28 @@ def countries_in(brief: TripBrief) -> list[str]:
     return seen
 
 
+NUDGE = (
+    "You have not submitted any advisories. Call submit_essentials now with what you found; "
+    "mark facts that no page backs as estimated with a basis."
+)
+
+
+def _not_found(country: str, reason: str) -> Advisory:
+    """A visible stand-in when research for a country returned nothing, so the gap is never silent."""
+    log.warning("essentials for %s came back empty: %s", country, reason)
+    return Advisory(
+        country=country,
+        topic="other",
+        title=f"Essentials not found for {country}",
+        severity="warning",
+        detail=Claim(
+            value=f"The research found no entry, safety or money rules for {country}. Check the government travel advice before you go.",
+            status="unverified",
+        ),
+        gaps=[reason],
+    )
+
+
 def _coerce(raw: dict, country: str) -> dict:
     data = dict(raw)
     data.setdefault("country", country)
@@ -67,6 +90,7 @@ def _research_country(country: str, brief: TripBrief, llm: Any, toolbox: Any, le
     lock = threading.Lock()
 
     def submit_essentials(advisories: list) -> dict:
+        advisories = as_list(advisories)
         if not isinstance(advisories, list):
             return {"accepted": 0, "errors": ["advisories must be a list of objects"]}
         errors: list[str] = []
@@ -107,6 +131,8 @@ def _research_country(country: str, brief: TripBrief, llm: Any, toolbox: Any, le
         tools=[*toolbox.as_tools(), submit_tool],
         hooks=Hooks(pre=[CallCap({"web_search": 6, "fetch_page": 6})], post=[ledger_hook(ledger)]),
         max_tool_calls=12,
+        uncapped=("submit_essentials",),
+        finish_check=lambda: None if collected else NUDGE,
     )
     dates = ""
     if brief.start_date and brief.end_date:
@@ -117,7 +143,10 @@ def _research_country(country: str, brief: TripBrief, llm: Any, toolbox: Any, le
         f"{dates}"
         f"Trip brief:\n{brief.model_dump_json()}"
     )
-    agent.run(user)
+    result = agent.run(user)
+
+    if not collected:
+        return [_not_found(country, f"the agent submitted no advisories (stopped: {result.stopped})")]
 
     place = _place_for(country)
     checked: list[Advisory] = []
@@ -135,9 +164,9 @@ def research_essentials(brief: TripBrief, llm: Any, toolbox: Any, ledger: Source
     def one(country: str) -> list[Advisory]:
         try:
             return _research_country(country, brief, llm, toolbox, ledger)
-        except Exception:
+        except Exception as exc:
             log.exception("essentials research failed for %s", country)
-            return []
+            return [_not_found(country, f"research failed: {type(exc).__name__}: {exc}")]
 
     with ThreadPoolExecutor(max_workers=MAX_WORKERS) as pool:
         batches = list(pool.map(one, countries))

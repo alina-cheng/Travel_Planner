@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import date, datetime
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator
 
 Status = Literal["confirmed", "reported", "estimated", "unverified"]
 Category = Literal["lodging", "activities", "food", "transport"]
@@ -68,6 +68,7 @@ class Option(BaseModel):
     viable: bool | None = None
     viability: list[str] = Field(default_factory=list)
     travel_from_lodging: TravelInfo | None = None
+    departures: list[str] = Field(default_factory=list)  # researched departure times "HH:MM" (transport)
 
 
 class Traveler(BaseModel):
@@ -128,6 +129,18 @@ class TripBrief(BaseModel):
     priorities: Priorities = Field(default_factory=Priorities)
     conflicts: list[Conflict] = Field(default_factory=list)
     open_questions: list[str] = Field(default_factory=list)
+    day_start: str | None = None  # "HH:MM": when the traveller starts the day
+    day_end: str | None = None  # "HH:MM": back at the lodging by
+    max_transit_min_per_day: int | None = None
+    pace: Literal["relaxed", "moderate", "packed"] | None = None
+
+    @field_validator("pace", mode="before")
+    @classmethod
+    def _pace_words(cls, value):
+        if isinstance(value, str):
+            word = value.strip().lower()
+            return {"balanced": "moderate", "medium": "moderate", "normal": "moderate", "": None}.get(word, word)
+        return value
 
     @property
     def days(self) -> int | None:
@@ -145,11 +158,21 @@ class ItineraryItem(BaseModel):
     travel_from_prev_min: int | None = None
     locked: bool = False
     note: str = ""
+    timing: Literal["researched", "estimated", "placeholder", "user"] = "estimated"
+    timing_notes: list[str] = Field(default_factory=list)
+
+
+class Unscheduled(BaseModel):
+    option_id: str
+    reason: str
 
 
 class CheckIssue(BaseModel):
     item_id: str | None = None
-    kind: Literal["overlap", "closed", "travel", "overload", "outside_trip"]
+    kind: Literal[
+        "overlap", "closed", "travel", "overload", "outside_trip",
+        "day_window", "transit_limit", "age", "access", "over_budget",
+    ]
     message: str
 
 
@@ -167,3 +190,4 @@ class Trip(BaseModel):
     issues: list[CheckIssue] = Field(default_factory=list)
     hidden: list[str] = Field(default_factory=list)
     essentials: list[Advisory] = Field(default_factory=list)
+    unscheduled: list[Unscheduled] = Field(default_factory=list)
